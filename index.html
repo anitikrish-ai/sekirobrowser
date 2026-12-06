@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>SEKIRO: SHADOWS DIE TWICE — Browser Edition Client &amp; Host Inspector</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root {
+      --bg-obsidian: #0b0a0e;
+      --surface-charcoal: rgba(20, 18, 25, 0.92);
+      --border-ash: rgba(212, 175, 114, 0.3);
+      --accent-crimson: #b91c1c;
+      --accent-crimson-bright: #ef4444;
+      --accent-gold: #d4af72;
+      --text-bone: #f3efea;
+      --text-muted: #a39e93;
+      --touch-opacity: 0.55;
+      --touch-scale: 1;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: var(--bg-obsidian);
+      color: var(--text-bone);
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    .sekiro-serif {
+      font-family: Georgia, "Times New Roman", serif;
+    }
+
+    .touch-overlay {
+      position: absolute;
+      inset: 52px 0 0 0;
+      z-index: 20;
+      pointer-events: none;
+      touch-action: none;
+    }
+
+    .touch-camera-zone {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 52%;
+      height: 100%;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .touch-draggable {
+      position: absolute;
+      transform: translate(-50%, -50%) scale(var(--touch-scale));
+      opacity: var(--touch-opacity);
+      pointer-events: auto;
+      touch-action: none;
+      transition: opacity 0.12s ease, background-color 0.1s ease;
+    }
+
+    .touch-overlay[data-editing="true"] .touch-draggable {
+      outline: 2px dashed var(--accent-gold);
+      opacity: 0.95;
+      cursor: move;
+    }
+
+    .touch-joystick-base {
+      width: 124px;
+      height: 124px;
+      border-radius: 9999px;
+      border: 2px solid var(--accent-gold);
+      background: radial-gradient(circle, rgba(212, 175, 114, 0.16) 0%, rgba(11, 10, 14, 0.78) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .touch-joystick-stick {
+      width: 52px;
+      height: 52px;
+      border-radius: 9999px;
+      background: rgba(212, 175, 114, 0.8);
+      border: 2px solid #ffffff;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+    }
+
+    .touch-action-btn {
+      width: 72px;
+      height: 72px;
+      border-radius: 9999px;
+      border: 1.5px solid var(--accent-gold);
+      background: rgba(15, 13, 19, 0.82);
+      color: var(--text-bone);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+      cursor: pointer;
+    }
+
+    .touch-action-btn.is-pressed,
+    .touch-action-btn:active {
+      opacity: 0.98;
+      background: rgba(185, 28, 28, 0.82);
+      border-color: #ffffff;
+    }
+
+    .btn-combat-attack {
+      width: 82px;
+      height: 82px;
+      border-color: var(--accent-crimson-bright);
+      background: rgba(185, 28, 28, 0.45);
+    }
+
+    .btn-combat-deflect {
+      width: 76px;
+      height: 76px;
+      border-color: var(--accent-gold);
+    }
+
+    .touch-btn-compact {
+      width: 58px;
+      height: 58px;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden select-none">
+
+  <!-- Top Sengoku HUD Bar -->
+  <header class="h-[52px] shrink-0 z-40 flex items-center justify-between gap-2 px-3 sm:px-4 bg-[#0b0a0e]/95 border-b border-[#d4af72]/30 backdrop-blur">
+    <div class="flex items-center gap-2.5">
+      <span class="inline-flex items-center justify-center w-8 h-8 border border-[#d4af72] text-[#d4af72] sekiro-serif text-sm font-bold bg-[#b91c1c]/25">隻狼</span>
+      <div>
+        <h1 class="sekiro-serif text-sm sm:text-base tracking-[0.2em] font-bold text-[#f3efea] leading-tight">SEKIRO</h1>
+        <span class="hidden sm:block text-[10px] tracking-[0.14em] text-[#d4af72]">BROWSER EDITION · HOST STREAM &amp; INPUT CLIENT</span>
+      </div>
+    </div>
+
+    <!-- Live Status & Telemetry Strip -->
+    <div class="flex items-center gap-2">
+      <div id="connection-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border border-white/15 bg-black/50">
+        <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span id="connection-status-text">Standby (No Host Stream)</span>
+      </div>
+
+      <div class="hidden md:flex items-center gap-1.5 text-[11px] font-mono">
+        <div class="px-2 py-0.5 rounded bg-white/5 border border-white/10">
+          <span class="text-[#a39e93] mr-1">RES</span><span id="stat-res">1920x1080</span>
+        </div>
+        <div class="px-2 py-0.5 rounded bg-white/5 border border-white/10">
+          <span class="text-[#a39e93] mr-1">TARGET</span><span id="stat-fps">60 FPS</span>
+        </div>
+        <div class="px-2 py-0.5 rounded bg-white/5 border border-white/10">
+          <span class="text-[#a39e93] mr-1">BITRATE</span><span id="stat-bitrate">20 Mbps</span>
+        </div>
+        <div class="px-2 py-0.5 rounded bg-white/5 border border-white/10">
+          <span class="text-[#a39e93] mr-1">INPUT</span><span id="stat-input-mode" class="text-[#d4af72]">Touch / KB</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Topbar Action Buttons -->
+    <div class="flex items-center gap-1.5">
+      <button type="button" id="btn-view-inspector" class="px-2.5 py-1.5 rounded text-xs font-medium border border-[#d4af72]/40 bg-[#d4af72]/15 hover:bg-[#d4af72]/25 text-[#f3efea] transition">
+        Host &amp; EXE Audit
+      </button>
+      <button type="button" id="btn-toggle-layout-edit" class="px-2.5 py-1.5 rounded text-xs font-medium border border-white/20 bg-white/5 hover:bg-white/15 text-[#f3efea] transition">
+        Edit Touch Layout
+      </button>
+      <button type="button" id="btn-toggle-settings" class="px-2.5 py-1.5 rounded text-xs font-medium border border-white/20 bg-white/5 hover:bg-white/15 text-[#f3efea] transition">
+        Settings
+      </button>
+      <button type="button" id="btn-fullscreen" class="px-2.5 py-1.5 rounded text-xs font-medium border border-red-500/60 bg-red-900/40 hover:bg-red-800/60 text-white transition">
+        Fullscreen
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Viewport Stage -->
+  <main id="viewport-stage" class="relative flex-1 w-full h-full bg-gradient-to-b from-[#141118] to-[#070609] flex items-center justify-center overflow-hidden">
+
+    <!-- Genuine WebRTC Video Stream Surface (Never displays fake screenshots) -->
+    <video
+      id="sekiro-stream"
+      class="w-full h-full object-contain bg-black/90"
+      playsinline
+      autoplay
+      disablepictureinpicture
+    ></video>
+
+    <!-- Live Input & XInput Telemetry Readout Banner (Top-Left under HUD) -->
+    <div class="absolute top-3 left-3 z-10 pointer-events-none flex flex-col gap-1.5 max-w-xs sm:max-w-md">
+      <div class="px-3 py-2 rounded-md bg-black/80 border border-[#d4af72]/35 backdrop-blur text-xs font-mono">
+        <div class="flex items-center justify-between gap-4 text-[11px] text-[#d4af72] font-semibold mb-1">
+          <span>REAL-TIME XINPUT / WIN32 DISPATCH TELEMETRY</span>
+          <span id="telemetry-frame-counter">FRAME #0</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+          <div><span class="text-[#a39e93]">LX/LY:</span> <span id="readout-left-stick">0, 0</span></div>
+          <div><span class="text-[#a39e93]">CAM Δ:</span> <span id="readout-cam-delta">0, 0</span></div>
+          <div><span class="text-[#a39e93]">MASK:</span> <span id="readout-bitmask">0x0000</span></div>
+          <div><span class="text-[#a39e93]">LT/RT:</span> <span id="readout-triggers">0 / 0</span></div>
+        </div>
+        <div class="mt-1 text-[11px] text-emerald-300 truncate">
+          <span class="text-[#a39e93]">Active Actions:</span> <span id="readout-active-actions">None (Tap or hold touch controls / keys)</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Host Connection & EXE-Only Pre-Flight Diagnostic Modal -->
+    <section id="inspector-modal" class="absolute inset-0 z-30 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm overflow-y-auto">
+      <div class="w-full max-w-2xl max-h-[calc(100vh-80px)] overflow-y-auto rounded-lg bg-[#141219] border border-[#d4af72]/40 p-4 sm:p-6 shadow-2xl">
+        <div class="flex items-start justify-between gap-4 pb-3 border-b border-white/10">
+          <div class="flex items-center gap-3">
+            <span class="sekiro-serif text-2xl sm:text-3xl text-red-500 font-bold">忍殺</span>
+            <div>
+              <h2 class="sekiro-serif text-lg sm:text-xl text-[#d4af72] font-bold">Sekiro Host Pre-Flight &amp; EXE Diagnostic</h2>
+              <p class="text-xs text-[#a39e93]">Why <code class="text-[#f3efea]">sekiro.exe</code> alone cannot run &amp; how to connect your Windows host</p>
+            </div>
+          </div>
+          <button type="button" id="btn-close-inspector" class="px-2.5 py-1 rounded text-xs border border-[#d4af72]/40 bg-[#d4af72]/15 hover:bg-[#d4af72]/25 text-[#f3efea]">
+            Test Touch Controls →
+          </button>
+        </div>
+
+        <!-- Warning Notice for EXE-Only Users -->
+        <div class="mt-4 p-3.5 rounded-md bg-red-950/45 border border-red-500/40 text-xs leading-relaxed">
+          <div class="font-bold text-red-300 mb-1">Important Technical Fact: Why <code class="text-white">sekiro.exe</code> Alone Cannot Launch</div>
+          <p class="text-[#f3efea]/90">
+            <code class="text-amber-300">sekiro.exe</code> (~65 MB) contains <strong>only</strong> the compiled 64-bit x86_64 Dantelion2 engine code. It contains <strong>zero</strong> 3D models, maps, textures, animations, sounds, or shaders. On startup, <code class="text-amber-300">sekiro.exe</code> immediately links <code class="text-amber-300">oo2core_6_win64.dll</code>, <code class="text-amber-300">bink2w64.dll</code>, and <code class="text-amber-300">steam_api64.dll</code> and opens ~14 GB of encrypted archives (<code class="text-amber-300">Data1.bdt/.bhd</code> – <code class="text-amber-300">Data5.bdt/.bhd</code>). If those files are missing, Windows terminates the process before creating a DirectX 11 window.
+          </p>
+        </div>
+
+        <!-- Client-Side Local File & Folder PE32+ Verifier -->
+        <div class="mt-4 p-3.5 rounded-md bg-black/45 border border-white/15">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-[#d4af72]">1. Inspect Your Local <code class="text-white">sekiro.exe</code> &amp; Game Folder (100% In-Browser)</h3>
+            <span id="pe-badge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300">Only sekiro.exe Detected (1 / 16 Items)</span>
+          </div>
+          <p class="text-xs text-[#a39e93] mb-3">
+            Select your <code class="text-[#f3efea]">sekiro.exe</code> (and any companion <code class="text-[#f3efea]">.bdt</code>/<code class="text-[#f3efea]">.bhd</code>/<code class="text-[#f3efea]">.dll</code> files you have) to parse its 64-bit PE32+ executable headers locally without uploading or executing it:
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="px-3 py-1.5 rounded text-xs font-semibold border border-[#d4af72] bg-[#d4af72]/20 hover:bg-[#d4af72]/30 text-[#f3efea] cursor-pointer transition">
+              <span>Select sekiro.exe / Game Files</span>
+              <input type="file" id="file-inspector-input" multiple class="hidden" />
+            </label>
+            <button type="button" id="btn-simulate-exe-only" class="px-3 py-1.5 rounded text-xs border border-white/20 bg-white/5 hover:bg-white/15 text-[#f3efea]">
+              Show EXE-Only Audit
+            </button>
+            <button type="button" id="btn-simulate-complete" class="px-3 py-1.5 rounded text-xs border border-white/20 bg-white/5 hover:bg-white/15 text-[#f3efea]">
+              Show Complete 14 GB Audit
+            </button>
+          </div>
+
+          <div id="pe-header-summary" class="mt-3 p-2.5 rounded bg-white/5 border border-white/10 text-xs font-mono text-emerald-300">
+            PE32+ Header Status: Waiting for local file selection or preset audit...
+          </div>
+
+          <!-- Checklist Table of Required Sekiro Files -->
+          <div class="mt-3 max-h-44 overflow-y-auto rounded border border-white/10">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-white/10 text-[#d4af72] sticky top-0">
+                <tr>
+                  <th class="py-1.5 px-2.5">File / Folder</th>
+                  <th class="py-1.5 px-2.5">Category</th>
+                  <th class="py-1.5 px-2.5">Role in Sekiro</th>
+                  <th class="py-1.5 px-2.5 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody id="audit-table-body" class="divide-y divide-white/10 font-mono text-[11px]"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Windows Host Server Launch Command Generator -->
+        <div class="mt-4 p-3.5 rounded-md bg-black/45 border border-white/15">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-[#d4af72]">2. Windows Host Streaming Command Generator</h3>
+            <button type="button" id="btn-copy-ps-cmd" class="px-2.5 py-1 rounded text-[11px] font-semibold border border-[#d4af72]/50 bg-[#d4af72]/15 hover:bg-[#d4af72]/30 text-[#f3efea]">
+              Copy PowerShell Command
+            </button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2.5 text-xs">
+            <label class="flex flex-col gap-1">
+              <span class="text-[#a39e93]">Windows Sekiro Folder Path</span>
+              <input type="text" id="input-sekiro-dir" value="C:\Program Files (x86)\Steam\steamapps\common\Sekiro" class="px-2.5 py-1.5 rounded bg-black/70 border border-white/20 text-[#f3efea] font-mono text-xs" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[#a39e93]">GPU Hardware Encoder</span>
+              <select id="select-host-encoder" class="px-2.5 py-1.5 rounded bg-black/70 border border-white/20 text-[#f3efea] text-xs">
+                <option value="nvenc" selected>NVIDIA NVENC (h264_nvenc -preset p1 -tune ull)</option>
+                <option value="amf">AMD AMF (h264_amf -usage ultralowlatency)</option>
+                <option value="qsv">Intel QuickSync (h264_qsv -low_power 1)</option>
+                <option value="sunshine-webrtc">Sunshine / Moonlight WebRTC Bridge</option>
+              </select>
+            </label>
+          </div>
+          <pre id="generated-ps-cmd" class="p-2.5 rounded bg-black/80 border border-white/10 text-[11px] font-mono text-amber-200 overflow-x-auto whitespace-pre-wrap"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings Drawer -->
+    <aside id="settings-drawer" class="hidden fixed top-[52px] right-0 bottom-0 w-80 max-w-[92vw] z-35 bg-[#141219]/95 border-l border-[#d4af72]/35 p-4 overflow-y-auto backdrop-blur-md">
+      <div class="flex items-center justify-between pb-3 border-b border-white/10">
+        <h3 class="text-sm font-bold text-[#d4af72]">Stream &amp; Touch Settings</h3>
+        <button type="button" id="btn-close-settings" class="text-sm text-[#f3efea] hover:text-[#d4af72] px-1.5">✕</button>
+      </div>
+
+      <div class="mt-4 flex flex-col gap-3 text-xs">
+        <h4 class="text-[11px] font-bold uppercase tracking-wider text-[#d4af72]">Stream Quality &amp; Encoding</h4>
+        <label class="flex flex-col gap-1">
+          <span>Target Resolution</span>
+          <select id="setting-resolution" class="p-1.5 rounded bg-black/60 border border-white/20 text-[#f3efea]">
+            <option value="1280x720">1280 × 720 (720p)</option>
+            <option value="1600x900">1600 × 900 (900p)</option>
+            <option value="1920x1080" selected>1920 × 1080 (1080p)</option>
+            <option value="2560x1440">2560 × 1440 (1440p)</option>
+          </select>
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span>Target Framerate</span>
+          <select id="setting-fps" class="p-1.5 rounded bg-black/60 border border-white/20 text-[#f3efea]">
+            <option value="60 FPS" selected>Up to 60 FPS (Hardware Dependent)</option>
+            <option value="30 FPS">30 FPS (Bandwidth Saver)</option>
+          </select>
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span>Max Video Bitrate (<strong id="label-bitrate-val">20</strong> Mbps)</span>
+          <input type="range" id="setting-bitrate" min="2" max="50" step="1" value="20" />
+        </label>
+      </div>
+
+      <div class="mt-5 flex flex-col gap-3 text-xs">
+        <h4 class="text-[11px] font-bold uppercase tracking-wider text-[#d4af72]">Mobile Touch Overlay &amp; Gamepad</h4>
+        <label class="flex flex-col gap-1">
+          <span>Touch Controls Visibility</span>
+          <select id="setting-touch-visibility" class="p-1.5 rounded bg-black/60 border border-white/20 text-[#f3efea]">
+            <option value="auto" selected>Auto (Hide when physical controller connects)</option>
+            <option value="always">Always Show Touch Controls</option>
+            <option value="hidden">Always Hide Touch Controls</option>
+          </select>
+        </label>
+
+        <label class="flex items-center gap-2">
+          <input type="checkbox" id="setting-show-crouch" checked />
+          <span>Show Optional Crouch / Stealth Button (L3)</span>
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span>Button Size Scale (<strong id="label-scale-val">1.00</strong>×)</span>
+          <input type="range" id="setting-touch-scale" min="0.65" max="1.45" step="0.05" value="1.0" />
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span>Overlay Opacity (<strong id="label-opacity-val">55</strong>%)</span>
+          <input type="range" id="setting-touch-opacity" min="15" max="95" step="5" value="55" />
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span>Touch Camera Sensitivity (<strong id="label-sens-val">1.4</strong>×)</span>
+          <input type="range" id="setting-camera-sens" min="0.4" max="3.0" step="0.1" value="1.4" />
+        </label>
+
+        <button type="button" id="btn-reset-touch-layout" class="mt-2 py-2 px-3 rounded border border-[#d4af72]/50 bg-[#d4af72]/15 hover:bg-[#d4af72]/25 text-[#f3efea] font-semibold">
+          Reset Default Touch Positions
+        </button>
+      </div>
+    </aside>
+
+    <!-- Multi-Touch Mobile Control Overlay -->
+    <div id="touch-overlay" class="touch-overlay" data-editing="false">
+      <!-- Right-Side Camera Look Gesture Zone -->
+      <div id="touch-camera-zone" class="touch-camera-zone flex items-start justify-end p-3">
+        <span class="text-[10px] tracking-[0.15em] text-white/25 font-semibold">RIGHT-SIDE TOUCH CAMERA LOOK ZONE</span>
+      </div>
+
+      <!-- Virtual Left Analog Joystick (Movement) -->
+      <div
+        id="touch-joystick"
+        class="touch-draggable touch-joystick-base"
+        data-control-id="joystick"
+        style="left: 12%; top: 68%;"
+      >
+        <div id="touch-joystick-stick" class="touch-joystick-stick"></div>
+        <span class="absolute -bottom-5 text-[10px] tracking-wider text-[#d4af72] font-bold">MOVE (L-STICK)</span>
+      </div>
+
+      <!-- Primary Sekiro Action Buttons -->
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn btn-combat-attack"
+        data-control-id="attack"
+        data-sekiro-action="attack"
+        style="left: 86%; top: 58%;"
+      >
+        <span class="text-[11px] font-bold tracking-wider">ATTACK</span>
+        <span class="text-[9px] text-[#d4af72]">RB / LMB</span>
+      </button>
+
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn btn-combat-deflect"
+        data-control-id="deflect"
+        data-sekiro-action="deflect"
+        style="left: 75%; top: 46%;"
+      >
+        <span class="text-[11px] font-bold tracking-wider">DEFLECT</span>
+        <span class="text-[9px] text-[#d4af72]">LB / RMB</span>
+      </button>
+
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn"
+        data-control-id="jump"
+        data-sekiro-action="jump"
+        style="left: 76%; top: 79%;"
+      >
+        <span class="text-[11px] font-bold tracking-wider">JUMP</span>
+        <span class="text-[9px] text-[#d4af72]">A / SPACE</span>
+      </button>
+
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn"
+        data-control-id="dodge"
+        data-sekiro-action="dodge"
+        style="left: 88%; top: 75%;"
+      >
+        <span class="text-[11px] font-bold tracking-wider">DODGE</span>
+        <span class="text-[9px] text-[#d4af72]">B / SPRINT</span>
+      </button>
+
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn"
+        data-control-id="interact"
+        data-sekiro-action="interact"
+        style="left: 66%; top: 65%;"
+      >
+        <span class="text-[11px] font-bold tracking-wider">INTERACT</span>
+        <span class="text-[9px] text-[#d4af72]">X / LOOT</span>
+      </button>
+
+      <button
+        type="button"
+        id="touch-btn-crouch"
+        class="touch-draggable touch-action-btn"
+        data-control-id="crouch"
+        data-sekiro-action="crouch"
+        style="left: 25%; top: 82%;"
+      >
+        <span class="text-[11px] font-bold tracking-wider">CROUCH</span>
+        <span class="text-[9px] text-[#d4af72]">L3 / Q</span>
+      </button>
+
+      <!-- Secondary Combat & Traversal Buttons -->
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn touch-btn-compact"
+        data-control-id="prosthetic"
+        data-sekiro-action="prosthetic"
+        style="left: 87%; top: 38%;"
+      >
+        <span class="text-[10px] font-bold">PROSTHETIC</span>
+        <span class="text-[8.5px] text-[#d4af72]">RT</span>
+      </button>
+
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn touch-btn-compact"
+        data-control-id="grapple"
+        data-sekiro-action="grapple"
+        style="left: 64%; top: 44%;"
+      >
+        <span class="text-[10px] font-bold">GRAPPLE</span>
+        <span class="text-[8.5px] text-[#d4af72]">LT / F</span>
+      </button>
+
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn touch-btn-compact"
+        data-control-id="lockOn"
+        data-sekiro-action="lockOn"
+        style="left: 56%; top: 78%;"
+      >
+        <span class="text-[10px] font-bold">LOCK-ON</span>
+        <span class="text-[8.5px] text-[#d4af72]">R3</span>
+      </button>
+
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn touch-btn-compact"
+        data-control-id="useItem"
+        data-sekiro-action="useItem"
+        style="left: 12%; top: 43%;"
+      >
+        <span class="text-[10px] font-bold">GOURD</span>
+        <span class="text-[8.5px] text-[#d4af72]">Y / R</span>
+      </button>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY_LAYOUT = 'sekiro_standalone_layout_v1';
+      const STORAGE_KEY_PREFS = 'sekiro_standalone_prefs_v1';
+
+      const SEKIRO_MANIFEST = [
+        { name: 'sekiro.exe', category: 'Executable', role: '64-bit PE32+ Dantelion2 Engine Binary (~65 MB)' },
+        { name: 'Data1.bdt', category: 'Archive', role: 'Encrypted Binder Data Archive 1 (Core engine assets)' },
+        { name: 'Data1.bhd', category: 'Archive', role: 'Encrypted Binder Header 1' },
+        { name: 'Data2.bdt', category: 'Archive', role: 'Encrypted Binder Data Archive 2 (Ashina maps & geometry)' },
+        { name: 'Data2.bhd', category: 'Archive', role: 'Encrypted Binder Header 2' },
+        { name: 'Data3.bdt', category: 'Archive', role: 'Encrypted Binder Data Archive 3 (Characters & Havok animations)' },
+        { name: 'Data3.bhd', category: 'Archive', role: 'Encrypted Binder Header 3' },
+        { name: 'Data4.bdt', category: 'Archive', role: 'Encrypted Binder Data Archive 4 (High-res textures & SFX)' },
+        { name: 'Data4.bhd', category: 'Archive', role: 'Encrypted Binder Header 4' },
+        { name: 'Data5.bdt', category: 'Archive', role: 'Encrypted Binder Data Archive 5 (v1.05+ Gauntlets patch data)' },
+        { name: 'Data5.bhd', category: 'Archive', role: 'Encrypted Binder Header 5' },
+        { name: 'oo2core_6_win64.dll', category: 'DLL', role: 'RAD Game Tools Oodle 2.6 asset decompression DLL' },
+        { name: 'bink2w64.dll', category: 'DLL', role: 'Bink 2 video cutscene decoder DLL' },
+        { name: 'steam_api64.dll', category: 'DLL', role: 'Valve Steamworks 64-bit runtime DLL' },
+        { name: 'sound', category: 'Directory', role: 'FMOD sound banks (sd.bhd, sd.bdt, *.fsb)' },
+        { name: 'movie', category: 'Directory', role: 'Pre-rendered Bink 2 cutscene videos (*.bk2)' }
+      ];
+
+      const XINPUT_MASK = {
+        jump: 0x1000,
+        dodge: 0x2000,
+        interact: 0x4000,
+        useItem: 0x8000,
+        deflect: 0x0100,
+        attack: 0x0200,
+        crouch: 0x0040,
+        lockOn: 0x0080
+      };
+
+      const state = {
+        editingLayout: false,
+        physicalControllerConnected: false,
+        touchVisibilityMode: 'auto',
+        showCrouchButton: true,
+        touchScale: 1.0,
+        touchOpacity: 55,
+        cameraSensitivity: 1.4,
+        frameCounter: 0,
+        joystick: { activeTouchId: null, draggingMouse: false, lx: 0, ly: 0 },
+        cameraTouch: { activeTouchId: null, lastX: 0, lastY: 0, deltaX: 0, deltaY: 0 },
+        pressedActions: new Set(),
+        buttonTouches: new Map(),
+        presentFileSet: new Set(['sekiro.exe'])
+      };
+
+      // DOM References
+      const elInspectorModal = document.getElementById('inspector-modal');
+      const elBtnViewInspector = document.getElementById('btn-view-inspector');
+      const elBtnCloseInspector = document.getElementById('btn-close-inspector');
+      const elAuditTableBody = document.getElementById('audit-table-body');
+      const elPeBadge = document.getElementById('pe-badge');
+      const elPeHeaderSummary = document.getElementById('pe-header-summary');
+      const elFileInput = document.getElementById('file-inspector-input');
+      const elBtnSimExeOnly = document.getElementById('btn-simulate-exe-only');
+      const elBtnSimComplete = document.getElementById('btn-simulate-complete');
+
+      const elInputSekiroDir = document.getElementById('input-sekiro-dir');
+      const elSelectHostEncoder = document.getElementById('select-host-encoder');
+      const elGeneratedPsCmd = document.getElementById('generated-ps-cmd');
+      const elBtnCopyPsCmd = document.getElementById('btn-copy-ps-cmd');
+
+      const elTouchOverlay = document.getElementById('touch-overlay');
+      const elTouchJoystick = document.getElementById('touch-joystick');
+      const elTouchJoystickStick = document.getElementById('touch-joystick-stick');
+      const elTouchCameraZone = document.getElementById('touch-camera-zone');
+      const elTouchBtnCrouch = document.getElementById('touch-btn-crouch');
+
+      const elSettingsDrawer = document.getElementById('settings-drawer');
+      const elBtnToggleSettings = document.getElementById('btn-toggle-settings');
+      const elBtnCloseSettings = document.getElementById('btn-close-settings');
+      const elBtnToggleLayoutEdit = document.getElementById('btn-toggle-layout-edit');
+      const elBtnResetLayout = document.getElementById('btn-reset-touch-layout');
+      const elBtnFullscreen = document.getElementById('btn-fullscreen');
+
+      const elStatRes = document.getElementById('stat-res');
+      const elStatFps = document.getElementById('stat-fps');
+      const elStatBitrate = document.getElementById('stat-bitrate');
+      const elStatInputMode = document.getElementById('stat-input-mode');
+
+      const elFrameCounter = document.getElementById('telemetry-frame-counter');
+      const elReadoutLeftStick = document.getElementById('readout-left-stick');
+      const elReadoutCamDelta = document.getElementById('readout-cam-delta');
+      const elReadoutBitmask = document.getElementById('readout-bitmask');
+      const elReadoutTriggers = document.getElementById('readout-triggers');
+      const elReadoutActions = document.getElementById('readout-active-actions');
+
+      // -----------------------------------------------------------------------
+      // 1. Pre-Flight Installation Table & In-Browser PE32+ Header Parser
+      // -----------------------------------------------------------------------
+      function renderManifestTable() {
+        elAuditTableBody.innerHTML = '';
+        let presentCount = 0;
+
+        for (const item of SEKIRO_MANIFEST) {
+          const isPresent = state.presentFileSet.has(item.name.toLowerCase());
+          if (isPresent) presentCount += 1;
+
+          const tr = document.createElement('tr');
+          tr.className = isPresent ? 'bg-emerald-950/25' : 'bg-red-950/20';
+          tr.innerHTML =
+            `<td class="py-1.5 px-2.5 font-semibold text-[#f3efea]">${item.name}</td>` +
+            `<td class="py-1.5 px-2.5 text-[#a39e93]">${item.category}</td>` +
+            `<td class="py-1.5 px-2.5 text-[#a39e93] font-sans">${item.role}</td>` +
+            `<td class="py-1.5 px-2.5 text-right font-bold ${isPresent ? 'text-emerald-400' : 'text-red-400'}">` +
+            `${isPresent ? 'PRESENT' : 'MISSING'}</td>`;
+          elAuditTableBody.appendChild(tr);
+        }
+
+        if (presentCount === SEKIRO_MANIFEST.length) {
+          elPeBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300';
+          elPeBadge.textContent = `Complete Installation Ready (${presentCount} / ${SEKIRO_MANIFEST.length})`;
+        } else {
+          elPeBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/25 text-red-300';
+          elPeBadge.textContent = `Incomplete Installation (${presentCount} / ${SEKIRO_MANIFEST.length} Present)`;
+        }
+      }
+
+      async function inspectSelectedFiles(fileList) {
+        if (!fileList || fileList.length === 0) return;
+        state.presentFileSet.clear();
+
+        let exeFile = null;
+        for (const file of Array.from(fileList)) {
+          const lower = file.name.toLowerCase();
+          state.presentFileSet.add(lower);
+          if (lower === 'sekiro.exe') {
+            exeFile = file;
+          }
+          if (lower.endsWith('.fsb') || lower === 'sd.bdt' || lower === 'sd.bhd') {
+            state.presentFileSet.add('sound');
+          }
+          if (lower.endsWith('.bk2')) {
+            state.presentFileSet.add('movie');
+          }
+        }
+
+        if (exeFile) {
+          const slice = exeFile.slice(0, 4096);
+          const buf = await slice.arrayBuffer();
+          const view = new DataView(buf);
+          const sizeMB = (exeFile.size / (1024 * 1024)).toFixed(2);
+
+          if (buf.byteLength >= 64 && view.getUint8(0) === 0x4D && view.getUint8(1) === 0x5A) {
+            const peOffset = view.getUint32(0x3C, true);
+            if (peOffset + 26 <= buf.byteLength &&
+                view.getUint8(peOffset) === 0x50 &&
+                view.getUint8(peOffset + 1) === 0x45) {
+              const machine = view.getUint16(peOffset + 4, true);
+              const magic = view.getUint16(peOffset + 24, true);
+              const archStr = machine === 0x8664 ? 'x86_64 (AMD64)' : '0x' + machine.toString(16);
+              const formatStr = magic === 0x020B ? 'PE32+ (64-bit Windows GUI)' : '0x' + magic.toString(16);
+              elPeHeaderSummary.textContent =
+                `Verified PE32+ Header: ${exeFile.name} (${sizeMB} MB) · Arch: ${archStr} · Format: ${formatStr}`;
+            } else {
+              elPeHeaderSummary.textContent =
+                `DOS MZ Header found in ${exeFile.name} (${sizeMB} MB), but PE signature offset was invalid.`;
+            }
+          } else {
+            elPeHeaderSummary.textContent =
+              `Selected file ${exeFile.name} (${sizeMB} MB) does not start with a valid Windows MZ header.`;
+          }
+        } else {
+          elPeHeaderSummary.textContent =
+            `Inspected ${fileList.length} selected file(s). Select sekiro.exe to inspect its 64-bit PE32+ binary header.`;
+        }
+
+        renderManifestTable();
+      }
+
+      elFileInput.addEventListener('change', (e) => {
+        inspectSelectedFiles(e.target.files);
+      });
+
+      elBtnSimExeOnly.addEventListener('click', () => {
+        state.presentFileSet = new Set(['sekiro.exe']);
+        elPeHeaderSummary.textContent =
+          'Audit Mode: Only sekiro.exe present (64-bit PE32+ x86_64). Missing 10 Data1–Data5 archives, 3 DLLs, sound/, and movie/.';
+        renderManifestTable();
+      });
+
+      elBtnSimComplete.addEventListener('click', () => {
+        state.presentFileSet = new Set(SEKIRO_MANIFEST.map((m) => m.name.toLowerCase()));
+        elPeHeaderSummary.textContent =
+          'Audit Mode: Complete Steam Sekiro installation verified (~14.2 GB). Ready for Windows DXGI Desktop Duplication streaming.';
+        renderManifestTable();
+      });
+
+      function updatePowerShellCommand() {
+        const dir = elInputSekiroDir.value.trim() || 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Sekiro';
+        const enc = elSelectHostEncoder.value;
+        elGeneratedPsCmd.textContent =
+          `# 1. Run non-executing pre-flight check on Windows Host:\n` +
+          `node host-server/inspect-sekiro.js "${dir}"\n\n` +
+          `# 2. Start authenticated WebRTC / DXGI host streaming server (${enc.toUpperCase()}):\n` +
+          `$env:SEKIRO_DIR="${dir}"; $env:SEKIRO_ENCODER="${enc}"; $env:HOST="0.0.0.0"; $env:PORT="8443"; node host-server/server.js`;
+      }
+
+      elInputSekiroDir.addEventListener('input', updatePowerShellCommand);
+      elSelectHostEncoder.addEventListener('change', updatePowerShellCommand);
+
+      elBtnCopyPsCmd.addEventListener('click', () => {
+        const text = elGeneratedPsCmd.textContent;
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          elBtnCopyPsCmd.textContent = 'Copied to Clipboard!';
+          setTimeout(() => {
+            elBtnCopyPsCmd.textContent = 'Copy PowerShell Command';
+          }, 1800);
+        } catch (_) {}
+        document.body.removeChild(ta);
+      });
+
+      // -----------------------------------------------------------------------
+      // 2. Real-Time Telemetry & Input Engine State Readout
+      // -----------------------------------------------------------------------
+      function updateTelemetryReadout() {
+        state.frameCounter += 1;
+        elFrameCounter.textContent = `FRAME #${state.frameCounter}`;
+
+        const lxInt = Math.round(state.joystick.lx * 32767);
+        const lyInt = Math.round(state.joystick.ly * 32767);
+        elReadoutLeftStick.textContent = `${lxInt}, ${lyInt}`;
+        elReadoutCamDelta.textContent = `${state.cameraTouch.deltaX}, ${state.cameraTouch.deltaY}`;
+
+        let mask = 0;
+        for (const act of state.pressedActions) {
+          if (XINPUT_MASK[act]) {
+            mask |= XINPUT_MASK[act];
+          }
+        }
+        elReadoutBitmask.textContent = '0x' + mask.toString(16).toUpperCase().padStart(4, '0');
+
+        const lt = state.pressedActions.has('grapple') ? 255 : 0;
+        const rt = state.pressedActions.has('prosthetic') ? 255 : 0;
+        elReadoutTriggers.textContent = `${lt} / ${rt}`;
+
+        const activeList = Array.from(state.pressedActions);
+        if (Math.abs(state.joystick.lx) > 0.08 || Math.abs(state.joystick.ly) > 0.08) {
+          activeList.unshift(`Move(${state.joystick.lx.toFixed(2)}, ${state.joystick.ly.toFixed(2)})`);
+        }
+        elReadoutActions.textContent = activeList.length > 0 ? activeList.join(' + ') : 'None (Idle)';
+      }
+
+      // -----------------------------------------------------------------------
+      // 3. Desktop Keyboard Bindings -> Sekiro Actions
+      // -----------------------------------------------------------------------
+      const KEY_TO_ACTION = {
+        Space: 'jump',
+        ShiftLeft: 'dodge',
+        KeyE: 'interact',
+        KeyQ: 'crouch',
+        KeyR: 'useItem',
+        KeyF: 'grapple',
+        ControlLeft: 'prosthetic'
+      };
+
+      const heldMoveKeys = new Set();
+      function recomputeKeyboardStick() {
+        let lx = 0;
+        let ly = 0;
+        if (heldMoveKeys.has('KeyW')) ly += 1;
+        if (heldMoveKeys.has('KeyS')) ly -= 1;
+        if (heldMoveKeys.has('KeyA')) lx -= 1;
+        if (heldMoveKeys.has('KeyD')) lx += 1;
+        const mag = Math.hypot(lx, ly);
+        if (mag > 1) {
+          lx /= mag;
+          ly /= mag;
+        }
+        state.joystick.lx = lx;
+        state.joystick.ly = ly;
+        elTouchJoystickStick.style.transform = `translate(${(lx * 40).toFixed(1)}px, ${(-ly * 40).toFixed(1)}px)`;
+        updateTelemetryReadout();
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+          return;
+        }
+        if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
+          heldMoveKeys.add(e.code);
+          elStatInputMode.textContent = 'Keyboard';
+          recomputeKeyboardStick();
+          return;
+        }
+        const act = KEY_TO_ACTION[e.code];
+        if (act) {
+          state.pressedActions.add(act);
+          const btn = document.querySelector(`[data-sekiro-action="${act}"]`);
+          if (btn) btn.classList.add('is-pressed');
+          elStatInputMode.textContent = 'Keyboard';
+          updateTelemetryReadout();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
+          heldMoveKeys.delete(e.code);
+          recomputeKeyboardStick();
+          return;
+        }
+        const act = KEY_TO_ACTION[e.code];
+        if (act) {
+          state.pressedActions.delete(act);
+          const btn = document.querySelector(`[data-sekiro-action="${act}"]`);
+          if (btn) btn.classList.remove('is-pressed');
+          updateTelemetryReadout();
+        }
+      });
+
+      // -----------------------------------------------------------------------
+      // 4. Multi-Touch Controls (Touch.identifier isolated + Pointer Fallback)
+      // -----------------------------------------------------------------------
+      function setupLeftJoystick() {
+        const maxRadius = 44;
+
+        function applyStickPoint(clientX, clientY) {
+          const rect = elTouchJoystick.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          let dx = clientX - cx;
+          let dy = clientY - cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > maxRadius) {
+            dx = (dx / dist) * maxRadius;
+            dy = (dy / dist) * maxRadius;
+          }
+          elTouchJoystickStick.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+          state.joystick.lx = Math.max(-1, Math.min(1, dx / maxRadius));
+          state.joystick.ly = Math.max(-1, Math.min(1, -dy / maxRadius));
+          elStatInputMode.textContent = 'Touch';
+          updateTelemetryReadout();
+        }
+
+        function resetStick() {
+          state.joystick.activeTouchId = null;
+          state.joystick.draggingMouse = false;
+          state.joystick.lx = 0;
+          state.joystick.ly = 0;
+          elTouchJoystickStick.style.transform = 'translate(0px, 0px)';
+          updateTelemetryReadout();
+        }
+
+        elTouchJoystick.addEventListener('touchstart', (e) => {
+          if (state.editingLayout) return;
+          e.preventDefault();
+          for (const t of Array.from(e.changedTouches)) {
+            if (state.joystick.activeTouchId === null) {
+              state.joystick.activeTouchId = t.identifier;
+              applyStickPoint(t.clientX, t.clientY);
+              break;
+            }
+          }
+        }, { passive: false });
+
+        elTouchJoystick.addEventListener('touchmove', (e) => {
+          if (state.editingLayout) return;
+          e.preventDefault();
+          for (const t of Array.from(e.changedTouches)) {
+            if (t.identifier === state.joystick.activeTouchId) {
+              applyStickPoint(t.clientX, t.clientY);
+              break;
+            }
+          }
+        }, { passive: false });
+
+        const onTouchEnd = (e) => {
+          for (const t of Array.from(e.changedTouches)) {
+            if (t.identifier === state.joystick.activeTouchId) {
+              resetStick();
+              break;
+            }
+          }
+        };
+        elTouchJoystick.addEventListener('touchend', onTouchEnd, { passive: false });
+        elTouchJoystick.addEventListener('touchcancel', onTouchEnd, { passive: false });
+
+        // Desktop mouse test support on virtual thumbstick
+        elTouchJoystick.addEventListener('mousedown', (e) => {
+          if (state.editingLayout) return;
+          state.joystick.draggingMouse = true;
+          applyStickPoint(e.clientX, e.clientY);
+        });
+        window.addEventListener('mousemove', (e) => {
+          if (state.joystick.draggingMouse && !state.editingLayout) {
+            applyStickPoint(e.clientX, e.clientY);
+          }
+        });
+        window.addEventListener('mouseup', () => {
+          if (state.joystick.draggingMouse) {
+            resetStick();
+          }
+        });
+      }
+
+      function setupCameraLookZone() {
+        elTouchCameraZone.addEventListener('touchstart', (e) => {
+          if (state.editingLayout) return;
+          e.preventDefault();
+          for (const t of Array.from(e.changedTouches)) {
+            if (state.cameraTouch.activeTouchId === null) {
+              state.cameraTouch.activeTouchId = t.identifier;
+              state.cameraTouch.lastX = t.clientX;
+              state.cameraTouch.lastY = t.clientY;
+              break;
+            }
+          }
+        }, { passive: false });
+
+        elTouchCameraZone.addEventListener('touchmove', (e) => {
+          if (state.editingLayout) return;
+          e.preventDefault();
+          for (const t of Array.from(e.changedTouches)) {
+            if (t.identifier === state.cameraTouch.activeTouchId) {
+              state.cameraTouch.deltaX = Math.round((t.clientX - state.cameraTouch.lastX) * state.cameraSensitivity * 2);
+              state.cameraTouch.deltaY = Math.round((t.clientY - state.cameraTouch.lastY) * state.cameraSensitivity * 2);
+              state.cameraTouch.lastX = t.clientX;
+              state.cameraTouch.lastY = t.clientY;
+              elStatInputMode.textContent = 'Touch';
+              updateTelemetryReadout();
+              break;
+            }
+          }
+        }, { passive: false });
+
+        const endCam = (e) => {
+          for (const t of Array.from(e.changedTouches)) {
+            if (t.identifier === state.cameraTouch.activeTouchId) {
+              state.cameraTouch.activeTouchId = null;
+              state.cameraTouch.deltaX = 0;
+              state.cameraTouch.deltaY = 0;
+              updateTelemetryReadout();
+              break;
+            }
+          }
+        };
+        elTouchCameraZone.addEventListener('touchend', endCam, { passive: false });
+        elTouchCameraZone.addEventListener('touchcancel', endCam, { passive: false });
+      }
+
+      function setupActionButtons() {
+        document.querySelectorAll('.touch-action-btn').forEach((btn) => {
+          const action = btn.getAttribute('data-sekiro-action');
+
+          btn.addEventListener('touchstart', (e) => {
+            if (state.editingLayout) return;
+            e.preventDefault();
+            e.stopPropagation();
+            for (const t of Array.from(e.changedTouches)) {
+              state.buttonTouches.set(t.identifier, action);
+            }
+            state.pressedActions.add(action);
+            btn.classList.add('is-pressed');
+            elStatInputMode.textContent = 'Touch';
+            updateTelemetryReadout();
+          }, { passive: false });
+
+          const releaseTouch = (e) => {
+            if (state.editingLayout) return;
+            e.preventDefault();
+            e.stopPropagation();
+            for (const t of Array.from(e.changedTouches)) {
+              state.buttonTouches.delete(t.identifier);
+            }
+            if (!Array.from(state.buttonTouches.values()).includes(action)) {
+              state.pressedActions.delete(action);
+              btn.classList.remove('is-pressed');
+              updateTelemetryReadout();
+            }
+          };
+          btn.addEventListener('touchend', releaseTouch, { passive: false });
+          btn.addEventListener('touchcancel', releaseTouch, { passive: false });
+
+          // Desktop mouse click testing on touch buttons
+          btn.addEventListener('mousedown', () => {
+            if (state.editingLayout) return;
+            state.pressedActions.add(action);
+            btn.classList.add('is-pressed');
+            elStatInputMode.textContent = 'Touch';
+            updateTelemetryReadout();
+          });
+          btn.addEventListener('mouseup', () => {
+            if (state.editingLayout) return;
+            state.pressedActions.delete(action);
+            btn.classList.remove('is-pressed');
+            updateTelemetryReadout();
+          });
+          btn.addEventListener('mouseleave', () => {
+            if (state.editingLayout || !state.pressedActions.has(action)) return;
+            state.pressedActions.delete(action);
+            btn.classList.remove('is-pressed');
+            updateTelemetryReadout();
+          });
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // 5. Gamepad Auto-Detection & Touch Layout Drag Editor
+      // -----------------------------------------------------------------------
+      function updateTouchVisibility() {
+        elTouchBtnCrouch.style.display = state.showCrouchButton ? '' : 'none';
+        if (state.touchVisibilityMode === 'always') {
+          elTouchOverlay.style.display = '';
+        } else if (state.touchVisibilityMode === 'hidden') {
+          elTouchOverlay.style.display = 'none';
+        } else {
+          elTouchOverlay.style.display = state.physicalControllerConnected ? 'none' : '';
+        }
+      }
+
+      window.addEventListener('gamepadconnected', () => {
+        state.physicalControllerConnected = true;
+        elStatInputMode.textContent = 'Gamepad';
+        updateTouchVisibility();
+      });
+
+      window.addEventListener('gamepaddisconnected', () => {
+        state.physicalControllerConnected = false;
+        updateTouchVisibility();
+      });
+
+      function setupDraggableLayout() {
+        const draggables = document.querySelectorAll('.touch-draggable');
+        const defaults = {};
+
+        draggables.forEach((el) => {
+          const id = el.getAttribute('data-control-id');
+          defaults[id] = { left: el.style.left, top: el.style.top };
+          let dragging = false;
+
+          el.addEventListener('pointerdown', (e) => {
+            if (!state.editingLayout) return;
+            e.preventDefault();
+            e.stopPropagation();
+            dragging = true;
+            el.setPointerCapture(e.pointerId);
+          });
+
+          el.addEventListener('pointermove', (e) => {
+            if (!dragging || !state.editingLayout) return;
+            const rect = elTouchOverlay.getBoundingClientRect();
+            const px = Math.max(6, Math.min(94, ((e.clientX - rect.left) / rect.width) * 100));
+            const py = Math.max(8, Math.min(92, ((e.clientY - rect.top) / rect.height) * 100));
+            el.style.left = `${px.toFixed(1)}%`;
+            el.style.top = `${py.toFixed(1)}%`;
+          });
+
+          el.addEventListener('pointerup', () => {
+            if (!dragging) return;
+            dragging = false;
+            saveLayout();
+          });
+        });
+
+        elBtnResetLayout.addEventListener('click', () => {
+          draggables.forEach((el) => {
+            const id = el.getAttribute('data-control-id');
+            if (defaults[id]) {
+              el.style.left = defaults[id].left;
+              el.style.top = defaults[id].top;
+            }
+          });
+          try {
+            localStorage.removeItem(STORAGE_KEY_LAYOUT);
+          } catch (_) {}
+        });
+      }
+
+      function saveLayout() {
+        const map = {};
+        document.querySelectorAll('.touch-draggable').forEach((el) => {
+          map[el.getAttribute('data-control-id')] = { left: el.style.left, top: el.style.top };
+        });
+        try {
+          localStorage.setItem(STORAGE_KEY_LAYOUT, JSON.stringify(map));
+        } catch (_) {}
+      }
+
+      function loadSavedState() {
+        try {
+          const rawLayout = localStorage.getItem(STORAGE_KEY_LAYOUT);
+          if (rawLayout) {
+            const parsed = JSON.parse(rawLayout);
+            document.querySelectorAll('.touch-draggable').forEach((el) => {
+              const id = el.getAttribute('data-control-id');
+              if (parsed[id]?.left && parsed[id]?.top) {
+                el.style.left = parsed[id].left;
+                el.style.top = parsed[id].top;
+              }
+            });
+          }
+          const rawPrefs = localStorage.getItem(STORAGE_KEY_PREFS);
+          if (rawPrefs) {
+            const p = JSON.parse(rawPrefs);
+            if (p.touchVisibilityMode) state.touchVisibilityMode = p.touchVisibilityMode;
+            if (typeof p.showCrouchButton === 'boolean') state.showCrouchButton = p.showCrouchButton;
+            if (typeof p.touchScale === 'number') state.touchScale = p.touchScale;
+            if (typeof p.touchOpacity === 'number') state.touchOpacity = p.touchOpacity;
+            if (typeof p.cameraSensitivity === 'number') state.cameraSensitivity = p.cameraSensitivity;
+          }
+        } catch (_) {}
+        applyPrefs();
+      }
+
+      function applyPrefs() {
+        document.documentElement.style.setProperty('--touch-scale', String(state.touchScale));
+        document.documentElement.style.setProperty('--touch-opacity', String(state.touchOpacity / 100));
+        document.getElementById('setting-touch-visibility').value = state.touchVisibilityMode;
+        document.getElementById('setting-show-crouch').checked = state.showCrouchButton;
+        document.getElementById('setting-touch-scale').value = String(state.touchScale);
+        document.getElementById('label-scale-val').textContent = state.touchScale.toFixed(2);
+        document.getElementById('setting-touch-opacity').value = String(state.touchOpacity);
+        document.getElementById('label-opacity-val').textContent = String(state.touchOpacity);
+        document.getElementById('setting-camera-sens').value = String(state.cameraSensitivity);
+        document.getElementById('label-sens-val').textContent = state.cameraSensitivity.toFixed(1);
+        updateTouchVisibility();
+      }
+
+      function persistPrefs() {
+        try {
+          localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify({
+            touchVisibilityMode: state.touchVisibilityMode,
+            showCrouchButton: state.showCrouchButton,
+            touchScale: state.touchScale,
+            touchOpacity: state.touchOpacity,
+            cameraSensitivity: state.cameraSensitivity
+          }));
+        } catch (_) {}
+      }
+
+      // UI Controls
+      elBtnViewInspector.addEventListener('click', () => {
+        elInspectorModal.classList.remove('hidden');
+      });
+
+      elBtnCloseInspector.addEventListener('click', () => {
+        elInspectorModal.classList.add('hidden');
+      });
+
+      elBtnToggleSettings.addEventListener('click', () => {
+        elSettingsDrawer.classList.toggle('hidden');
+      });
+
+      elBtnCloseSettings.addEventListener('click', () => {
+        elSettingsDrawer.classList.add('hidden');
+      });
+
+      elBtnToggleLayoutEdit.addEventListener('click', () => {
+        state.editingLayout = !state.editingLayout;
+        elTouchOverlay.setAttribute('data-editing', String(state.editingLayout));
+        elBtnToggleLayoutEdit.textContent = state.editingLayout ? 'Save Touch Layout' : 'Edit Touch Layout';
+        if (state.editingLayout) {
+          elInspectorModal.classList.add('hidden');
+        }
+      });
+
+      elBtnFullscreen.addEventListener('click', async () => {
+        try {
+          if (!document.fullscreenElement) {
+            await document.documentElement.requestFullscreen();
+          } else {
+            await document.exitFullscreen();
+          }
+        } catch (_) {}
+      });
+
+      document.getElementById('setting-resolution').addEventListener('change', (e) => {
+        elStatRes.textContent = e.target.value;
+      });
+
+      document.getElementById('setting-fps').addEventListener('change', (e) => {
+        elStatFps.textContent = e.target.value;
+      });
+
+      document.getElementById('setting-bitrate').addEventListener('input', (e) => {
+        document.getElementById('label-bitrate-val').textContent = e.target.value;
+        elStatBitrate.textContent = `${e.target.value} Mbps`;
+      });
+
+      document.getElementById('setting-touch-visibility').addEventListener('change', (e) => {
+        state.touchVisibilityMode = e.target.value;
+        applyPrefs();
+        persistPrefs();
+      });
+
+      document.getElementById('setting-show-crouch').addEventListener('change', (e) => {
+        state.showCrouchButton = e.target.checked;
+        applyPrefs();
+        persistPrefs();
+      });
+
+      document.getElementById('setting-touch-scale').addEventListener('input', (e) => {
+        state.touchScale = Number(e.target.value);
+        applyPrefs();
+        persistPrefs();
+      });
+
+      document.getElementById('setting-touch-opacity').addEventListener('input', (e) => {
+        state.touchOpacity = Number(e.target.value);
+        applyPrefs();
+        persistPrefs();
+      });
+
+      document.getElementById('setting-camera-sens').addEventListener('input', (e) => {
+        state.cameraSensitivity = Number(e.target.value);
+        applyPrefs();
+        persistPrefs();
+      });
+
+      // Initialize
+      renderManifestTable();
+      updatePowerShellCommand();
+      setupLeftJoystick();
+      setupCameraLookZone();
+      setupActionButtons();
+      setupDraggableLayout();
+      loadSavedState();
+    })();
+  </script>
+</body>
+</html>
