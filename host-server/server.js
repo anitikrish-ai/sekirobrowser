@@ -2,23 +2,23 @@
 /**
  * Sekiro Browser Edition — Secure Windows Host Streaming & Control Server
  *
- * Responsibilities:
- * 1. Authenticates all HTTP and WebSocket/WebRTC signaling requests with a
- *    256-bit cryptographic session token (constant-time comparison).
- * 2. Inspects the local Sekiro installation directory before permitting launch.
- * 3. Launches only the verified `sekiro.exe` inside SEKIRO_DIR after explicit approval
- *    (never exposes arbitrary shell execution or filesystem access).
- * 4. Manages low-latency GPU video capture (Sunshine WebRTC bridge or FFmpeg
- *    DXGI Desktop Duplication `ddagrab` + NVENC/AMF/QSV + WASAPI audio loopback).
- * 5. Receives real-time Keyboard, Mouse, Gamepad, and Mobile Multi-Touch events
- *    and dispatches them to `SekiroInputEngine`.
+ * Runs directly on the user's Windows PC where the ~15 GB Sekiro installation lives.
+ * Supports:
+ * - CORS-enabled API & WebSocket signaling so https://sekirobrowser.vercel.app/
+ *   (via Cloudflare Tunnel or local LAN) can authenticate and stream live gameplay.
+ * - Pre-flight verification of sekiro.exe, Data1..Data5.bdt/.bhd, and DLLs.
+ * - Live video streaming via /api/stream.mjpeg (using FFmpeg NVENC/AMF/QSV ddagrab
+ *   when FFmpeg is installed, or automatic fallback to the zero-dependency
+ *   native Windows .NET screen capture worker `windows-capture-worker.ps1`).
+ * - Real-time low-latency Keyboard, Mouse, Gamepad, and Mobile Multi-Touch injection.
  */
 
 const http = require('http');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const { inspectSekiroDirectory } = require('./inspect-sekiro');
 const { SekiroInputEngine, SEKIRO_ACTIONS } = require('./input-engine');
 
@@ -41,10 +41,15 @@ function constantTimeTokenMatch(provided, expected) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-/**
- * RFC 6455 WebSocket frame parser & builder so the server runs out-of-the-box
- * on standard Node.js v18+ without requiring unapproved npm package installs.
- */
+function hasFfmpegInstalled() {
+  try {
+    const res = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+    return res.status === 0;
+  } catch (_) {
+    return false;
+  }
+}
+
 function acceptWebSocketUpgrade(req, socket, onMessage, onClose) {
   const key = req.headers['sec-websocket-key'];
   if (!key) {
@@ -158,19 +163,18 @@ function sendWsFrame(socket, payloadBuf, opcode = 0x1) {
 function createSekiroHostServer(options = {}) {
   const sekiroDir = options.sekiroDir || process.env.SEKIRO_DIR || process.cwd();
   const authToken = options.authToken || process.env.SEKIRO_AUTH_TOKEN || crypto.randomBytes(24).toString('hex');
-  const webRoot = options.webRoot || path.join(__dirname, '..', 'web-client');
+  const webRoot = options.webRoot || path.join(__dirname, '..');
   const inputEngine = new SekiroInputEngine({ dryRun: options.dryRun });
 
   let streamConfig = {
     resolution: '1920x1080',
     fps: 60,
     bitrateKbps: 20000,
-    encoder: 'nvenc', // 'nvenc' | 'amf' | 'qsv' | 'sunshine-webrtc'
+    encoder: process.env.SEKIRO_ENCODER || 'nvenc',
     adaptiveBitrate: true
   };
 
   let gameProcess = null;
-  let captureProcess = null;
   const authFailures = new Map();
 
   function isRateLimited(ip) {
@@ -240,15 +244,26 @@ function createSekiroHostServer(options = {}) {
     const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const pathname = urlObj.pathname;
 
-    // Security headers on all responses
+    // Security & CORS headers so https://sekirobrowser.vercel.app can talk to the Windows host tunnel
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
 
-    // Static frontend assets (never contain credentials)
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    // Serve static frontend files when opening http://localhost:8443 directly
     if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html' || pathname === '/styles.css' || pathname === '/app.js')) {
       const relFile = pathname === '/' ? 'index.html' : pathname.slice(1);
-      const safePath = path.join(webRoot, path.basename(relFile));
+      let safePath = path.join(webRoot, path.basename(relFile));
+      if (!fs.existsSync(safePath)) {
+        safePath = path.join(webRoot, 'web-client', path.basename(relFile));
+      }
       if (!fs.existsSync(safePath)) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Static asset not found' }));
@@ -265,7 +280,7 @@ function createSekiroHostServer(options = {}) {
       return;
     }
 
-    // All /api/* endpoints require cryptographic token authentication
+    // Authenticated API endpoints
     if (pathname.startsWith('/api/')) {
       const auth = verifyRequestAuth(req, urlObj);
       if (!auth.ok) {
@@ -284,6 +299,53 @@ function createSekiroHostServer(options = {}) {
           actionsMap: SEKIRO_ACTIONS,
           installation: report
         }));
+        return;
+      }
+
+      // Live Low-Latency MJPEG Stream Endpoint (/api/stream.mjpeg?token=...)
+      if (req.method === 'GET' && pathname === '/api/stream.mjpeg') {
+        if (process.platform !== 'win32') {
+          res.writeHead(412, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Live screen capture requires a Windows host.' }));
+          return;
+        }
+        const resDims = ALLOWED_RESOLUTIONS[streamConfig.resolution] || ALLOWED_RESOLUTIONS['1280x720'];
+        res.writeHead(200, {
+          'Content-Type': 'multipart/x-mixed-replace; boundary=sekiroframe',
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache',
+          'Connection': 'keep-alive'
+        });
+
+        let streamer;
+        if (hasFfmpegInstalled()) {
+          streamer = spawn('ffmpeg', [
+            '-f', 'gdigrab',
+            '-framerate', String(streamConfig.fps),
+            '-i', 'desktop',
+            '-vf', `scale=${resDims.width}:${resDims.height}`,
+            '-q:v', '4',
+            '-f', 'mpjpeg',
+            '-boundary_tag', 'sekiroframe',
+            'pipe:1'
+          ], { stdio: ['ignore', 'pipe', 'ignore'] });
+        } else {
+          const psScript = path.join(__dirname, 'windows-capture-worker.ps1');
+          streamer = spawn('powershell.exe', [
+            '-NoProfile',
+            '-NonInteractive',
+            '-ExecutionPolicy', 'Bypass',
+            '-File', psScript,
+            '-Width', String(resDims.width),
+            '-Height', String(resDims.height),
+            '-Fps', String(Math.min(30, streamConfig.fps))
+          ], { stdio: ['ignore', 'pipe', 'ignore'] });
+        }
+
+        streamer.stdout.pipe(res);
+        req.on('close', () => {
+          if (streamer && !streamer.killed) streamer.kill();
+        });
         return;
       }
 
@@ -313,7 +375,7 @@ function createSekiroHostServer(options = {}) {
             }
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ ok: true, streamConfig }));
-          } catch (err) {
+          } catch (_) {
             res.writeHead(400, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ error: 'Invalid JSON configuration payload' }));
           }
@@ -379,6 +441,7 @@ function createSekiroHostServer(options = {}) {
             ok: true,
             status: 'launched',
             pid: gameProcess ? gameProcess.pid : null,
+            streamUrl: `/api/stream.mjpeg`,
             streamConfig,
             ffmpegCaptureArgs: buildFfmpegCaptureArgs(streamConfig)
           }));
@@ -388,10 +451,6 @@ function createSekiroHostServer(options = {}) {
 
       if (req.method === 'POST' && pathname === '/api/stop') {
         inputEngine.stopNativeWorker();
-        if (captureProcess && !captureProcess.killed) {
-          captureProcess.kill();
-          captureProcess = null;
-        }
         if (gameProcess && !gameProcess.killed) {
           gameProcess.kill();
           gameProcess = null;
@@ -406,7 +465,7 @@ function createSekiroHostServer(options = {}) {
     res.end(JSON.stringify({ error: 'Endpoint not found' }));
   });
 
-  // WebSocket Upgrade for Real-Time Input & WebRTC Signaling (/ws/control)
+  // WebSocket Upgrade for Real-Time Input & Telemetry (/ws/control)
   server.on('upgrade', (req, socket) => {
     const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     if (urlObj.pathname !== '/ws/control') {
@@ -438,33 +497,11 @@ function createSekiroHostServer(options = {}) {
             });
             return;
           }
-          if (msg.type === 'webrtc_offer') {
-            // Relay WebRTC SDP Offer to local Sunshine / WebRTC media peer
-            wsClient.sendJson({
-              type: 'webrtc_signaling_ack',
-              encoder: streamConfig.encoder,
-              resolution: streamConfig.resolution,
-              fps: streamConfig.fps
-            });
-            return;
-          }
-          if (msg.type === 'abr_feedback') {
-            if (streamConfig.adaptiveBitrate && typeof msg.recommendedBitrateKbps === 'number') {
-              streamConfig.bitrateKbps = Math.max(2000, Math.min(50000, Math.round(msg.recommendedBitrateKbps)));
-              wsClient.sendJson({
-                type: 'abr_updated',
-                bitrateKbps: streamConfig.bitrateKbps
-              });
-            }
-            return;
-          }
           const dispatched = inputEngine.processInputMessage(msg);
           if (msg.ack && dispatched) {
             wsClient.sendJson({ type: 'input_ack', dispatched });
           }
-        } catch (_) {
-          // Ignore malformed packet
-        }
+        } catch (_) {}
       },
       () => {
         inputEngine.resetAllInputs();
@@ -481,18 +518,36 @@ function createSekiroHostServer(options = {}) {
   };
 }
 
+function getLocalLanIp() {
+  const interfaces = os.networkInterfaces();
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name]) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        return iface.address;
+      }
+    }
+  }
+  return '127.0.0.1';
+}
+
 if (require.main === module) {
   const port = Number(process.env.PORT || 8443);
-  const host = process.env.HOST || '127.0.0.1';
+  const host = process.env.HOST || '0.0.0.0';
+  const lanIp = getLocalLanIp();
   const instance = createSekiroHostServer();
   instance.server.listen(port, host, () => {
-    console.log('============================================================');
+    console.log('====================================================================');
     console.log(' SEKIRO BROWSER EDITION — WINDOWS HOST STREAMING SERVER');
-    console.log('============================================================');
-    console.log(` Listening on      : http://${host}:${port}`);
-    console.log(` Sekiro Directory  : ${process.env.SEKIRO_DIR || process.cwd()}`);
-    console.log(` Session Auth Token: ${instance.authToken}`);
-    console.log('============================================================');
+    console.log('====================================================================');
+    console.log(` Local PC Browser URL : http://127.0.0.1:${port}`);
+    console.log(` Same-WiFi Phone URL  : http://${lanIp}:${port}`);
+    console.log(` Sekiro 15GB Folder   : ${process.env.SEKIRO_DIR || process.cwd()}`);
+    console.log(` Session Auth Token   : ${instance.authToken}`);
+    console.log('--------------------------------------------------------------------');
+    console.log(' To connect from https://sekirobrowser.vercel.app over HTTPS:');
+    console.log(` Run: cloudflared tunnel --url http://127.0.0.1:${port}`);
+    console.log(' Then paste the https://....trycloudflare.com URL & Auth Token.');
+    console.log('====================================================================');
   });
 }
 

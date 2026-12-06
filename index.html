@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>SEKIRO: SHADOWS DIE TWICE — Browser Edition Client &amp; Host Inspector</title>
+  <title>SEKIRO: SHADOWS DIE TWICE — Browser Edition (15 GB Windows Host Streamer)</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <style>
     :root {
@@ -89,7 +89,7 @@
       width: 52px;
       height: 52px;
       border-radius: 9999px;
-      background: rgba(212, 175, 114, 0.8);
+      background: rgba(212, 175, 114, 0.85);
       border: 2px solid #ffffff;
       box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
       pointer-events: none;
@@ -100,7 +100,7 @@
       height: 72px;
       border-radius: 9999px;
       border: 1.5px solid var(--accent-gold);
-      background: rgba(15, 13, 19, 0.82);
+      background: rgba(15, 13, 19, 0.84);
       color: var(--text-bone);
       display: flex;
       flex-direction: column;
@@ -114,7 +114,7 @@
     .touch-action-btn.is-pressed,
     .touch-action-btn:active {
       opacity: 0.98;
-      background: rgba(185, 28, 28, 0.82);
+      background: rgba(185, 28, 28, 0.86);
       border-color: #ffffff;
     }
 
@@ -122,7 +122,7 @@
       width: 82px;
       height: 82px;
       border-color: var(--accent-crimson-bright);
-      background: rgba(185, 28, 28, 0.45);
+      background: rgba(185, 28, 28, 0.48);
     }
 
     .btn-combat-deflect {
@@ -145,7 +145,7 @@
       <span class="inline-flex items-center justify-center w-8 h-8 border border-[#d4af72] text-[#d4af72] sekiro-serif text-sm font-bold bg-[#b91c1c]/25">隻狼</span>
       <div>
         <h1 class="sekiro-serif text-sm sm:text-base tracking-[0.2em] font-bold text-[#f3efea] leading-tight">SEKIRO</h1>
-        <span class="hidden sm:block text-[10px] tracking-[0.14em] text-[#d4af72]">BROWSER EDITION · HOST STREAM &amp; INPUT CLIENT</span>
+        <span class="hidden sm:block text-[10px] tracking-[0.14em] text-[#d4af72]">BROWSER EDITION · 15 GB WINDOWS HOST STREAMER</span>
       </div>
     </div>
 
@@ -153,10 +153,10 @@
     <div class="flex items-center gap-2">
       <div id="connection-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border border-white/15 bg-black/50">
         <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-        <span id="connection-status-text">Standby (No Host Stream)</span>
+        <span id="connection-status-text">Waiting for Windows Host</span>
       </div>
 
-      <div class="hidden md:flex items-center gap-1.5 text-[11px] font-mono">
+      <div class="hidden lg:flex items-center gap-1.5 text-[11px] font-mono">
         <div class="px-2 py-0.5 rounded bg-white/5 border border-white/10">
           <span class="text-[#a39e93] mr-1">RES</span><span id="stat-res">1920x1080</span>
         </div>
@@ -165,6 +165,9 @@
         </div>
         <div class="px-2 py-0.5 rounded bg-white/5 border border-white/10">
           <span class="text-[#a39e93] mr-1">BITRATE</span><span id="stat-bitrate">20 Mbps</span>
+        </div>
+        <div class="px-2 py-0.5 rounded bg-white/5 border border-white/10">
+          <span class="text-[#a39e93] mr-1">RTT</span><span id="stat-rtt">-- ms</span>
         </div>
         <div class="px-2 py-0.5 rounded bg-white/5 border border-white/10">
           <span class="text-[#a39e93] mr-1">INPUT</span><span id="stat-input-mode" class="text-[#d4af72]">Touch / KB</span>
@@ -192,10 +195,15 @@
   <!-- Main Viewport Stage -->
   <main id="viewport-stage" class="relative flex-1 w-full h-full bg-gradient-to-b from-[#141118] to-[#070609] flex items-center justify-center overflow-hidden">
 
-    <!-- Genuine WebRTC Video Stream Surface (Never displays fake screenshots) -->
+    <!-- Genuine Live Stream Surface from Windows PC (Zero Fake 3D Shapes) -->
+    <img
+      id="sekiro-live-mjpeg"
+      alt="Sekiro Live Windows Host Stream"
+      class="hidden w-full h-full object-contain bg-black"
+    />
     <video
       id="sekiro-stream"
-      class="w-full h-full object-contain bg-black/90"
+      class="w-full h-full object-contain bg-black/95"
       playsinline
       autoplay
       disablepictureinpicture
@@ -220,15 +228,15 @@
       </div>
     </div>
 
-    <!-- Host Connection & EXE-Only Pre-Flight Diagnostic Modal -->
-    <section id="inspector-modal" class="absolute inset-0 z-30 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm overflow-y-auto">
+    <!-- 15 GB Windows Host Connection & Pre-Flight Diagnostic Modal -->
+    <section id="inspector-modal" class="absolute inset-0 z-30 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-sm overflow-y-auto">
       <div class="w-full max-w-2xl max-h-[calc(100vh-80px)] overflow-y-auto rounded-lg bg-[#141219] border border-[#d4af72]/40 p-4 sm:p-6 shadow-2xl">
         <div class="flex items-start justify-between gap-4 pb-3 border-b border-white/10">
           <div class="flex items-center gap-3">
             <span class="sekiro-serif text-2xl sm:text-3xl text-red-500 font-bold">忍殺</span>
             <div>
-              <h2 class="sekiro-serif text-lg sm:text-xl text-[#d4af72] font-bold">Sekiro Host Pre-Flight &amp; EXE Diagnostic</h2>
-              <p class="text-xs text-[#a39e93]">Why <code class="text-[#f3efea]">sekiro.exe</code> alone cannot run &amp; how to connect your Windows host</p>
+              <h2 class="sekiro-serif text-lg sm:text-xl text-[#d4af72] font-bold">Stream Your 15 GB Sekiro Folder (Zero Upload Needed)</h2>
+              <p class="text-xs text-[#a39e93]">Keep all 15 GB on your Windows PC — run <code class="text-[#f3efea]">START-SEKIRO-HOST.bat</code> locally and connect below</p>
             </div>
           </div>
           <button type="button" id="btn-close-inspector" class="px-2.5 py-1 rounded text-xs border border-[#d4af72]/40 bg-[#d4af72]/15 hover:bg-[#d4af72]/25 text-[#f3efea]">
@@ -236,26 +244,54 @@
           </button>
         </div>
 
-        <!-- Warning Notice for EXE-Only Users -->
-        <div class="mt-4 p-3.5 rounded-md bg-red-950/45 border border-red-500/40 text-xs leading-relaxed">
-          <div class="font-bold text-red-300 mb-1">Important Technical Fact: Why <code class="text-white">sekiro.exe</code> Alone Cannot Launch</div>
-          <p class="text-[#f3efea]/90">
-            <code class="text-amber-300">sekiro.exe</code> (~65 MB) contains <strong>only</strong> the compiled 64-bit x86_64 Dantelion2 engine code. It contains <strong>zero</strong> 3D models, maps, textures, animations, sounds, or shaders. On startup, <code class="text-amber-300">sekiro.exe</code> immediately links <code class="text-amber-300">oo2core_6_win64.dll</code>, <code class="text-amber-300">bink2w64.dll</code>, and <code class="text-amber-300">steam_api64.dll</code> and opens ~14 GB of encrypted archives (<code class="text-amber-300">Data1.bdt/.bhd</code> – <code class="text-amber-300">Data5.bdt/.bhd</code>). If those files are missing, Windows terminates the process before creating a DirectX 11 window.
-          </p>
+        <!-- Step-by-Step Instructions for 15 GB Local Folder -->
+        <div class="mt-4 p-3.5 rounded-md bg-emerald-950/35 border border-emerald-500/40 text-xs leading-relaxed">
+          <div class="font-bold text-emerald-300 mb-1">How to Stream Your 15 GB Sekiro Installation Without Uploading It</div>
+          <ol class="list-decimal list-inside space-y-1 text-[#f3efea]/90">
+            <li>Extract <code class="text-amber-300">sekiro-browser-edition.zip</code> directly inside your <strong>15 GB Sekiro folder</strong> on your Windows PC (where <code class="text-amber-300">sekiro.exe</code> and <code class="text-amber-300">Data1.bdt–Data5.bdt</code> are located).</li>
+            <li>Double-click <code class="text-amber-300">START-SEKIRO-HOST.bat</code> (or run <code class="text-amber-300">node host-server/server.js</code>). It will verify your 15 GB files and print a <strong>Host URL</strong> and <strong>48-char Auth Token</strong>.</li>
+            <li>If opening from Vercel (<code class="text-amber-300">https://sekirobrowser.vercel.app</code>), run <code class="text-amber-300">cloudflared tunnel --url http://127.0.0.1:8443</code> on your PC and paste the <code class="text-amber-300">https://....trycloudflare.com</code> URL &amp; Token below!</li>
+          </ol>
+        </div>
+
+        <!-- Live Host Connection & Launch Form -->
+        <div class="mt-4 p-3.5 rounded-md bg-black/55 border border-[#d4af72]/35">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-[#d4af72] mb-2.5">1. Connect &amp; Launch Real <code class="text-white">sekiro.exe</code> on Your Windows Host</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <label class="flex flex-col gap-1">
+              <span class="text-[#a39e93]">Windows Host URL (LAN IP or Cloudflare Tunnel)</span>
+              <input type="text" id="input-host-url" placeholder="https://your-tunnel.trycloudflare.com" class="px-2.5 py-1.5 rounded bg-black/80 border border-white/20 text-[#f3efea] font-mono text-xs" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[#a39e93]">Session Auth Token (From Windows Terminal)</span>
+              <input type="password" id="input-host-token" placeholder="Paste 48-char token from START-SEKIRO-HOST.bat" class="px-2.5 py-1.5 rounded bg-black/80 border border-white/20 text-[#f3efea] font-mono text-xs" />
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 mt-3">
+            <button type="button" id="btn-connect-host" class="px-3.5 py-2 rounded text-xs font-semibold border border-[#d4af72] bg-[#d4af72]/20 hover:bg-[#d4af72]/35 text-[#f3efea] transition">
+              1. Authenticate &amp; Verify 15 GB Host
+            </button>
+            <button type="button" id="btn-launch-real-sekiro" disabled class="px-3.5 py-2 rounded text-xs font-semibold border border-red-500 bg-[#b91c1c] hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white transition">
+              2. Approve &amp; Launch Real sekiro.exe
+            </button>
+            <button type="button" id="btn-stop-real-sekiro" class="px-3 py-2 rounded text-xs border border-white/20 bg-white/5 hover:bg-white/15 text-[#f3efea] transition">
+              Stop Host Stream
+            </button>
+          </div>
+          <div id="host-connect-feedback" class="mt-2.5 text-xs font-mono text-amber-300">
+            Status: Enter your Windows Host URL and Session Auth Token above to connect.
+          </div>
         </div>
 
         <!-- Client-Side Local File & Folder PE32+ Verifier -->
         <div class="mt-4 p-3.5 rounded-md bg-black/45 border border-white/15">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-[#d4af72]">1. Inspect Your Local <code class="text-white">sekiro.exe</code> &amp; Game Folder (100% In-Browser)</h3>
-            <span id="pe-badge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300">Only sekiro.exe Detected (1 / 16 Items)</span>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-[#d4af72]">2. Local 15 GB Folder Checklist &amp; PE32+ Verifier</h3>
+            <span id="pe-badge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300">Awaiting Host / File Check</span>
           </div>
-          <p class="text-xs text-[#a39e93] mb-3">
-            Select your <code class="text-[#f3efea]">sekiro.exe</code> (and any companion <code class="text-[#f3efea]">.bdt</code>/<code class="text-[#f3efea]">.bhd</code>/<code class="text-[#f3efea]">.dll</code> files you have) to parse its 64-bit PE32+ executable headers locally without uploading or executing it:
-          </p>
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2 mb-2.5">
             <label class="px-3 py-1.5 rounded text-xs font-semibold border border-[#d4af72] bg-[#d4af72]/20 hover:bg-[#d4af72]/30 text-[#f3efea] cursor-pointer transition">
-              <span>Select sekiro.exe / Game Files</span>
+              <span>Select Local Sekiro Files to Verify</span>
               <input type="file" id="file-inspector-input" multiple class="hidden" />
             </label>
             <button type="button" id="btn-simulate-exe-only" class="px-3 py-1.5 rounded text-xs border border-white/20 bg-white/5 hover:bg-white/15 text-[#f3efea]">
@@ -266,12 +302,12 @@
             </button>
           </div>
 
-          <div id="pe-header-summary" class="mt-3 p-2.5 rounded bg-white/5 border border-white/10 text-xs font-mono text-emerald-300">
-            PE32+ Header Status: Waiting for local file selection or preset audit...
+          <div id="pe-header-summary" class="p-2 rounded bg-white/5 border border-white/10 text-xs font-mono text-emerald-300">
+            Select all files in your 15 GB Sekiro folder (Ctrl+A) or connect to your Windows Host above to verify all 16 required archives &amp; DLLs.
           </div>
 
           <!-- Checklist Table of Required Sekiro Files -->
-          <div class="mt-3 max-h-44 overflow-y-auto rounded border border-white/10">
+          <div class="mt-2.5 max-h-40 overflow-y-auto rounded border border-white/10">
             <table class="w-full text-left text-xs">
               <thead class="bg-white/10 text-[#d4af72] sticky top-0">
                 <tr>
@@ -289,14 +325,14 @@
         <!-- Windows Host Server Launch Command Generator -->
         <div class="mt-4 p-3.5 rounded-md bg-black/45 border border-white/15">
           <div class="flex items-center justify-between gap-2 mb-2">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-[#d4af72]">2. Windows Host Streaming Command Generator</h3>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-[#d4af72]">3. PowerShell Host &amp; Cloudflare Tunnel Commands</h3>
             <button type="button" id="btn-copy-ps-cmd" class="px-2.5 py-1 rounded text-[11px] font-semibold border border-[#d4af72]/50 bg-[#d4af72]/15 hover:bg-[#d4af72]/30 text-[#f3efea]">
               Copy PowerShell Command
             </button>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2.5 text-xs">
             <label class="flex flex-col gap-1">
-              <span class="text-[#a39e93]">Windows Sekiro Folder Path</span>
+              <span class="text-[#a39e93]">Your 15 GB Windows Sekiro Path</span>
               <input type="text" id="input-sekiro-dir" value="C:\Program Files (x86)\Steam\steamapps\common\Sekiro" class="px-2.5 py-1.5 rounded bg-black/70 border border-white/20 text-[#f3efea] font-mono text-xs" />
             </label>
             <label class="flex flex-col gap-1">
@@ -555,6 +591,11 @@
       };
 
       const state = {
+        hostBaseUrl: '',
+        hostToken: '',
+        ws: null,
+        hostConnected: false,
+        streamingLive: false,
         editingLayout: false,
         physicalControllerConnected: false,
         touchVisibilityMode: 'auto',
@@ -571,6 +612,8 @@
       };
 
       // DOM References
+      const elLiveMjpeg = document.getElementById('sekiro-live-mjpeg');
+      const elVideo = document.getElementById('sekiro-stream');
       const elInspectorModal = document.getElementById('inspector-modal');
       const elBtnViewInspector = document.getElementById('btn-view-inspector');
       const elBtnCloseInspector = document.getElementById('btn-close-inspector');
@@ -580,6 +623,13 @@
       const elFileInput = document.getElementById('file-inspector-input');
       const elBtnSimExeOnly = document.getElementById('btn-simulate-exe-only');
       const elBtnSimComplete = document.getElementById('btn-simulate-complete');
+
+      const elInputHostUrl = document.getElementById('input-host-url');
+      const elInputHostToken = document.getElementById('input-host-token');
+      const elBtnConnectHost = document.getElementById('btn-connect-host');
+      const elBtnLaunchRealSekiro = document.getElementById('btn-launch-real-sekiro');
+      const elBtnStopRealSekiro = document.getElementById('btn-stop-real-sekiro');
+      const elHostConnectFeedback = document.getElementById('host-connect-feedback');
 
       const elInputSekiroDir = document.getElementById('input-sekiro-dir');
       const elSelectHostEncoder = document.getElementById('select-host-encoder');
@@ -599,9 +649,12 @@
       const elBtnResetLayout = document.getElementById('btn-reset-touch-layout');
       const elBtnFullscreen = document.getElementById('btn-fullscreen');
 
+      const elStatusDot = document.getElementById('status-dot');
+      const elConnectionStatusText = document.getElementById('connection-status-text');
       const elStatRes = document.getElementById('stat-res');
       const elStatFps = document.getElementById('stat-fps');
       const elStatBitrate = document.getElementById('stat-bitrate');
+      const elStatRtt = document.getElementById('stat-rtt');
       const elStatInputMode = document.getElementById('stat-input-mode');
 
       const elFrameCounter = document.getElementById('telemetry-frame-counter');
@@ -611,8 +664,170 @@
       const elReadoutTriggers = document.getElementById('readout-triggers');
       const elReadoutActions = document.getElementById('readout-active-actions');
 
+      if (window.location.port === '8443') {
+        elInputHostUrl.value = window.location.origin;
+      }
+
+      function setTopConnectionStatus(colorClass, text) {
+        elStatusDot.className = `w-2 h-2 rounded-full ${colorClass}`;
+        elConnectionStatusText.textContent = text;
+      }
+
+      function sendHostControlPacket(payload) {
+        if (state.ws && state.ws.readyState === 1) {
+          try {
+            state.ws.send(JSON.stringify(payload));
+          } catch (_) {}
+        }
+      }
+
       // -----------------------------------------------------------------------
-      // 1. Pre-Flight Installation Table & In-Browser PE32+ Header Parser
+      // 1. Live Windows Host Authentication, 15 GB Verification & Stream Launch
+      // -----------------------------------------------------------------------
+      elBtnConnectHost.addEventListener('click', async () => {
+        const rawUrl = elInputHostUrl.value.trim().replace(/\/+$/, '');
+        const token = elInputHostToken.value.trim();
+        if (!rawUrl || !token) {
+          elHostConnectFeedback.textContent =
+            'Please enter both your Windows Host URL (or Cloudflare Tunnel URL) and the 48-character Session Auth Token.';
+          return;
+        }
+        state.hostBaseUrl = rawUrl;
+        state.hostToken = token;
+        elHostConnectFeedback.textContent = 'Authenticating with Windows Host and auditing 15 GB installation...';
+
+        try {
+          const endpoint = `${state.hostBaseUrl}/api/inspect`;
+          const res = await fetch(endpoint, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${state.hostToken}` }
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error || `HTTP ${res.status}`);
+          }
+
+          const inst = data.installation;
+          state.presentFileSet.clear();
+          for (const f of inst.presentFiles || []) {
+            state.presentFileSet.add(f.name.toLowerCase());
+          }
+          const missingDirs = new Set((inst.missingDirectories || []).map((d) => d.name.toLowerCase()));
+          if (!missingDirs.has('sound')) state.presentFileSet.add('sound');
+          if (!missingDirs.has('movie')) state.presentFileSet.add('movie');
+          renderManifestTable();
+
+          if (inst.completeInstallation) {
+            elBtnLaunchRealSekiro.disabled = false;
+            elHostConnectFeedback.className = 'mt-2.5 text-xs font-mono text-emerald-300';
+            elHostConnectFeedback.textContent =
+              `Verified Complete 15 GB Sekiro Installation in ${inst.directory}! Click "2. Approve & Launch Real sekiro.exe" to stream.`;
+            setTopConnectionStatus('bg-emerald-400', 'Host Verified (Ready)');
+          } else {
+            elBtnLaunchRealSekiro.disabled = true;
+            elHostConnectFeedback.className = 'mt-2.5 text-xs font-mono text-red-300';
+            elHostConnectFeedback.textContent =
+              `Connected to ${inst.directory}, but ${inst.missingCoreFiles.length + inst.missingDlls.length} required Sekiro files are missing.`;
+            setTopConnectionStatus('bg-red-400', 'Incomplete Host Files');
+          }
+
+          openHostWebSocket();
+        } catch (err) {
+          elHostConnectFeedback.className = 'mt-2.5 text-xs font-mono text-red-300';
+          elHostConnectFeedback.textContent =
+            `Connection failed: ${err.message}. Ensure START-SEKIRO-HOST.bat is running and use an https:// tunnel URL when connecting from Vercel.`;
+          setTopConnectionStatus('bg-red-500', 'Host Unreachable');
+        }
+      });
+
+      elBtnLaunchRealSekiro.addEventListener('click', async () => {
+        if (!state.hostBaseUrl || !state.hostToken) return;
+        elHostConnectFeedback.textContent = 'Launching genuine sekiro.exe on Windows Host and starting live video capture...';
+
+        try {
+          const launchUrl = `${state.hostBaseUrl}/api/launch`;
+          const res = await fetch(launchUrl, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${state.hostToken}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ userApproved: true })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error || `Launch rejected (${res.status})`);
+          }
+
+          // Attach live MJPEG / frame stream from the Windows host
+          const streamSrc = `${state.hostBaseUrl}/api/stream.mjpeg?token=${encodeURIComponent(state.hostToken)}&t=${Date.now()}`;
+          elLiveMjpeg.src = streamSrc;
+          elLiveMjpeg.classList.remove('hidden');
+          elVideo.classList.add('hidden');
+
+          state.streamingLive = true;
+          elInspectorModal.classList.add('hidden');
+          setTopConnectionStatus('bg-emerald-400 shadow-[0_0_8px_#34d399]', 'Streaming Real Sekiro');
+        } catch (err) {
+          elHostConnectFeedback.className = 'mt-2.5 text-xs font-mono text-red-300';
+          elHostConnectFeedback.textContent = `Launch error: ${err.message}`;
+        }
+      });
+
+      elBtnStopRealSekiro.addEventListener('click', async () => {
+        if (!state.hostBaseUrl || !state.hostToken) return;
+        try {
+          const stopUrl = `${state.hostBaseUrl}/api/stop`;
+          await fetch(stopUrl, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${state.hostToken}` }
+          });
+        } catch (_) {}
+        elLiveMjpeg.removeAttribute('src');
+        elLiveMjpeg.classList.add('hidden');
+        elVideo.classList.remove('hidden');
+        state.streamingLive = false;
+        setTopConnectionStatus('bg-amber-400', 'Stream Stopped');
+      });
+
+      function openHostWebSocket() {
+        if (!state.hostBaseUrl || !state.hostToken) return;
+        try {
+          if (state.ws) state.ws.close();
+          const wsProto = state.hostBaseUrl.startsWith('https') ? 'wss' : 'ws';
+          const stripped = state.hostBaseUrl.replace(/^https?:\/\//, '');
+          const dynamicWsUrl = `${wsProto}://${stripped}/ws/control?token=${encodeURIComponent(state.hostToken)}`;
+          const SocketCtor = window.WebSocket;
+          const sock = new SocketCtor(dynamicWsUrl);
+          state.ws = sock;
+
+          sock.onopen = () => {
+            state.hostConnected = true;
+          };
+          sock.onmessage = (evt) => {
+            try {
+              const msg = JSON.parse(evt.data);
+              if (msg.type === 'pong' && typeof msg.clientTs === 'number') {
+                const rtt = Math.max(1, Date.now() - msg.clientTs);
+                elStatRtt.textContent = `${rtt} ms`;
+              }
+            } catch (_) {}
+          };
+          sock.onerror = () => {};
+          sock.onclose = () => {
+            state.hostConnected = false;
+          };
+        } catch (_) {}
+      }
+
+      setInterval(() => {
+        if (state.hostConnected) {
+          sendHostControlPacket({ type: 'ping', clientTs: Date.now() });
+        }
+      }, 1500);
+
+      // -----------------------------------------------------------------------
+      // 2. Pre-Flight Installation Table & In-Browser PE32+ Header Parser
       // -----------------------------------------------------------------------
       function renderManifestTable() {
         elAuditTableBody.innerHTML = '';
@@ -635,7 +850,7 @@
 
         if (presentCount === SEKIRO_MANIFEST.length) {
           elPeBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300';
-          elPeBadge.textContent = `Complete Installation Ready (${presentCount} / ${SEKIRO_MANIFEST.length})`;
+          elPeBadge.textContent = `Complete 15 GB Installation Ready (${presentCount} / ${SEKIRO_MANIFEST.length})`;
         } else {
           elPeBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/25 text-red-300';
           elPeBadge.textContent = `Incomplete Installation (${presentCount} / ${SEKIRO_MANIFEST.length} Present)`;
@@ -708,7 +923,7 @@
       elBtnSimComplete.addEventListener('click', () => {
         state.presentFileSet = new Set(SEKIRO_MANIFEST.map((m) => m.name.toLowerCase()));
         elPeHeaderSummary.textContent =
-          'Audit Mode: Complete Steam Sekiro installation verified (~14.2 GB). Ready for Windows DXGI Desktop Duplication streaming.';
+          'Audit Mode: Complete Steam Sekiro installation verified (~14.8 GB). Ready for Windows Host streaming.';
         renderManifestTable();
       });
 
@@ -716,10 +931,10 @@
         const dir = elInputSekiroDir.value.trim() || 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Sekiro';
         const enc = elSelectHostEncoder.value;
         elGeneratedPsCmd.textContent =
-          `# 1. Run non-executing pre-flight check on Windows Host:\n` +
-          `node host-server/inspect-sekiro.js "${dir}"\n\n` +
-          `# 2. Start authenticated WebRTC / DXGI host streaming server (${enc.toUpperCase()}):\n` +
-          `$env:SEKIRO_DIR="${dir}"; $env:SEKIRO_ENCODER="${enc}"; $env:HOST="0.0.0.0"; $env:PORT="8443"; node host-server/server.js`;
+          `# Step 1 — Run on your Windows PC inside the extracted sekiro-browser-edition.zip folder:\n` +
+          `$env:SEKIRO_DIR="${dir}"; $env:SEKIRO_ENCODER="${enc}"; $env:HOST="0.0.0.0"; $env:PORT="8443"; node host-server/server.js\n\n` +
+          `# Step 2 — (Optional) To connect from https://sekirobrowser.vercel.app over HTTPS, run in a 2nd terminal:\n` +
+          `cloudflared tunnel --url http://127.0.0.1:8443`;
       }
 
       elInputSekiroDir.addEventListener('input', updatePowerShellCommand);
@@ -742,7 +957,7 @@
       });
 
       // -----------------------------------------------------------------------
-      // 2. Real-Time Telemetry & Input Engine State Readout
+      // 3. Real-Time Telemetry & Input Engine State Readout + Host Dispatch
       // -----------------------------------------------------------------------
       function updateTelemetryReadout() {
         state.frameCounter += 1;
@@ -770,10 +985,19 @@
           activeList.unshift(`Move(${state.joystick.lx.toFixed(2)}, ${state.joystick.ly.toFixed(2)})`);
         }
         elReadoutActions.textContent = activeList.length > 0 ? activeList.join(' + ') : 'None (Idle)';
+
+        sendHostControlPacket({
+          type: 'touch_state',
+          lx: Number(state.joystick.lx.toFixed(3)),
+          ly: Number(state.joystick.ly.toFixed(3)),
+          rx: 0,
+          ry: 0,
+          actions: Array.from(state.pressedActions)
+        });
       }
 
       // -----------------------------------------------------------------------
-      // 3. Desktop Keyboard Bindings -> Sekiro Actions
+      // 4. Desktop Keyboard Bindings -> Sekiro Actions
       // -----------------------------------------------------------------------
       const KEY_TO_ACTION = {
         Space: 'jump',
@@ -808,6 +1032,7 @@
         if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
           return;
         }
+        sendHostControlPacket({ type: 'key_event', code: e.code, pressed: true });
         if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
           heldMoveKeys.add(e.code);
           elStatInputMode.textContent = 'Keyboard';
@@ -825,6 +1050,7 @@
       });
 
       window.addEventListener('keyup', (e) => {
+        sendHostControlPacket({ type: 'key_event', code: e.code, pressed: false });
         if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
           heldMoveKeys.delete(e.code);
           recomputeKeyboardStick();
@@ -840,7 +1066,7 @@
       });
 
       // -----------------------------------------------------------------------
-      // 4. Multi-Touch Controls (Touch.identifier isolated + Pointer Fallback)
+      // 5. Multi-Touch Controls (Touch.identifier isolated + Pointer Fallback)
       // -----------------------------------------------------------------------
       function setupLeftJoystick() {
         const maxRadius = 44;
@@ -906,7 +1132,6 @@
         elTouchJoystick.addEventListener('touchend', onTouchEnd, { passive: false });
         elTouchJoystick.addEventListener('touchcancel', onTouchEnd, { passive: false });
 
-        // Desktop mouse test support on virtual thumbstick
         elTouchJoystick.addEventListener('mousedown', (e) => {
           if (state.editingLayout) return;
           state.joystick.draggingMouse = true;
@@ -948,6 +1173,11 @@
               state.cameraTouch.lastX = t.clientX;
               state.cameraTouch.lastY = t.clientY;
               elStatInputMode.textContent = 'Touch';
+              sendHostControlPacket({
+                type: 'touch_look',
+                dx: state.cameraTouch.deltaX,
+                dy: state.cameraTouch.deltaY
+              });
               updateTelemetryReadout();
               break;
             }
@@ -1002,7 +1232,6 @@
           btn.addEventListener('touchend', releaseTouch, { passive: false });
           btn.addEventListener('touchcancel', releaseTouch, { passive: false });
 
-          // Desktop mouse click testing on touch buttons
           btn.addEventListener('mousedown', () => {
             if (state.editingLayout) return;
             state.pressedActions.add(action);
@@ -1026,7 +1255,7 @@
       }
 
       // -----------------------------------------------------------------------
-      // 5. Gamepad Auto-Detection & Touch Layout Drag Editor
+      // 6. Gamepad Auto-Detection & Touch Layout Drag Editor
       // -----------------------------------------------------------------------
       function updateTouchVisibility() {
         elTouchBtnCrouch.style.display = state.showCrouchButton ? '' : 'none';
