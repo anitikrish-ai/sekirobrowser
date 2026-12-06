@@ -1,0 +1,14 @@
+{
+  "name": "sekiro-browser-edition",
+  "version": "1.0.0",
+  "description": "Dedicated Windows host streaming server and desktop/mobile touch browser client for Sekiro: Shadows Die Twice",
+  "private": true,
+  "scripts": {
+    "inspect": "node host-server/inspect-sekiro.js",
+    "start": "node host-server/server.js",
+    "test": "node --test tests/sekiro.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

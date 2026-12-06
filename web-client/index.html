@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>SEKIRO: SHADOWS DIE TWICE — Browser Edition</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Sengoku HUD Bar -->
+  <header id="hud-topbar" class="hud-topbar">
+    <div class="brand-lockup">
+      <span class="kanji-crest" aria-hidden="true">隻狼</span>
+      <div class="brand-titles">
+        <h1>SEKIRO</h1>
+        <span class="brand-subtitle">SHADOWS DIE TWICE · HOST STREAM</span>
+      </div>
+    </div>
+
+    <div class="connection-pill" id="connection-pill" data-state="disconnected">
+      <span class="status-dot"></span>
+      <span id="connection-status-text">Disconnected</span>
+    </div>
+
+    <div class="telemetry-strip" id="telemetry-strip" aria-live="polite">
+      <div class="metric-chip"><span class="metric-label">FPS</span><span id="stat-fps">--</span></div>
+      <div class="metric-chip"><span class="metric-label">RTT</span><span id="stat-rtt">-- ms</span></div>
+      <div class="metric-chip"><span class="metric-label">Bitrate</span><span id="stat-bitrate">-- Mbps</span></div>
+      <div class="metric-chip"><span class="metric-label">Decode</span><span id="stat-decode">-- ms</span></div>
+      <div class="metric-chip"><span class="metric-label">Input</span><span id="stat-input-mode">KB/M</span></div>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" id="btn-toggle-layout-edit" class="hud-btn" title="Customize Touch Control Positions & Sizes">
+        Edit Touch Layout
+      </button>
+      <button type="button" id="btn-toggle-settings" class="hud-btn" title="Connection, Quality & Input Settings">
+        Settings
+      </button>
+      <button type="button" id="btn-fullscreen" class="hud-btn hud-btn-accent" title="Toggle Fullscreen (F11)">
+        Fullscreen
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Viewport Container -->
+  <main id="viewport-stage" class="viewport-stage">
+    <!-- Genuine WebRTC / Host Video Stream Element (No Fake Gameplay) -->
+    <video
+      id="sekiro-stream"
+      class="sekiro-video-surface"
+      playsinline
+      autoplay
+      disablepictureinpicture
+    ></video>
+
+    <!-- Host Connection & Pre-Flight Inspection Panel (Shown when disconnected) -->
+    <section id="connect-modal" class="connect-modal" aria-label="Windows Host Connection">
+      <div class="modal-card">
+        <div class="modal-header">
+          <span class="modal-kanji">忍殺</span>
+          <div>
+            <h2>Connect to Windows Host</h2>
+            <p>Stream your genuine local installation of <strong>Sekiro: Shadows Die Twice</strong> over low-latency WebRTC.</p>
+          </div>
+        </div>
+
+        <form id="connect-form" class="connect-form">
+          <div class="form-row">
+            <label for="host-url">Windows Host Address</label>
+            <input type="text" id="host-url" value="" placeholder="http://127.0.0.1:8443" autocomplete="off" required />
+          </div>
+          <div class="form-row">
+            <label for="host-token">Host Session Auth Token</label>
+            <input type="password" id="host-token" placeholder="Paste 48-char token from Windows Host terminal" autocomplete="off" required />
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label for="select-resolution">Stream Resolution</label>
+              <select id="select-resolution">
+                <option value="1280x720">1280 × 720 (720p)</option>
+                <option value="1600x900">1600 × 900 (900p)</option>
+                <option value="1920x1080" selected>1920 × 1080 (1080p)</option>
+                <option value="2560x1440">2560 × 1440 (1440p)</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="select-fps">Target Framerate</label>
+              <select id="select-fps">
+                <option value="60" selected>Up to 60 FPS (Hardware Dependent)</option>
+                <option value="30">30 FPS (Bandwidth Saver)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="btn-inspect-connect" class="btn-primary">
+              Authenticate &amp; Inspect Host Installation
+            </button>
+            <button type="button" id="btn-launch-sekiro" class="btn-launch" disabled>
+              Approve &amp; Launch sekiro.exe
+            </button>
+          </div>
+        </form>
+
+        <!-- Pre-Flight Installation Audit Output -->
+        <div id="inspection-report" class="inspection-report" hidden>
+          <div class="report-title-row">
+            <h3>Host Installation Audit</h3>
+            <span id="report-badge" class="report-badge">Checking...</span>
+          </div>
+          <p id="report-summary" class="report-summary"></p>
+          <ul id="report-missing-list" class="report-missing-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings Drawer -->
+    <aside id="settings-drawer" class="settings-drawer" hidden aria-label="Streaming and Input Settings">
+      <div class="drawer-header">
+        <h3>Stream &amp; Input Settings</h3>
+        <button type="button" id="btn-close-settings" class="drawer-close" aria-label="Close Settings">✕</button>
+      </div>
+
+      <div class="drawer-section">
+        <h4>Video &amp; Hardware Encoding</h4>
+        <label class="setting-field">
+          <span>GPU Encoder</span>
+          <select id="setting-encoder">
+            <option value="nvenc" selected>NVIDIA NVENC (Ultra-Low Latency)</option>
+            <option value="amf">AMD AMF (Low Latency)</option>
+            <option value="qsv">Intel QuickSync (QSV)</option>
+            <option value="sunshine-webrtc">Sunshine / Moonlight WebRTC Bridge</option>
+          </select>
+        </label>
+        <label class="setting-field">
+          <span>Max Bitrate (<strong id="label-bitrate-val">20</strong> Mbps)</span>
+          <input type="range" id="setting-bitrate" min="2" max="50" step="1" value="20" />
+        </label>
+        <label class="setting-checkbox">
+          <input type="checkbox" id="setting-abr" checked />
+          <span>Adaptive Bitrate (Automatically scale on packet loss / RTT spikes)</span>
+        </label>
+      </div>
+
+      <div class="drawer-section">
+        <h4>Mobile Touch Controls &amp; Controller</h4>
+        <label class="setting-field">
+          <span>Touch Overlay Visibility</span>
+          <select id="setting-touch-visibility">
+            <option value="auto" selected>Auto (Hide when physical controller connects)</option>
+            <option value="always">Always Show Touch Controls</option>
+            <option value="hidden">Always Hide Touch Controls</option>
+          </select>
+        </label>
+        <label class="setting-checkbox">
+          <input type="checkbox" id="setting-show-crouch" checked />
+          <span>Show Optional Crouch / Stealth Button (L3)</span>
+        </label>
+        <label class="setting-field">
+          <span>Touch Button Scale (<strong id="label-scale-val">1.0</strong>×)</span>
+          <input type="range" id="setting-touch-scale" min="0.65" max="1.5" step="0.05" value="1.0" />
+        </label>
+        <label class="setting-field">
+          <span>Touch Overlay Opacity (<strong id="label-opacity-val">45</strong>%)</span>
+          <input type="range" id="setting-touch-opacity" min="15" max="90" step="5" value="45" />
+        </label>
+        <label class="setting-field">
+          <span>Touch Camera Sensitivity (<strong id="label-sens-val">1.4</strong>×)</span>
+          <input type="range" id="setting-camera-sens" min="0.4" max="3.0" step="0.1" value="1.4" />
+        </label>
+        <div class="drawer-btn-row">
+          <button type="button" id="btn-reset-touch-layout" class="hud-btn">Reset Touch Layout</button>
+          <button type="button" id="btn-stop-host-game" class="hud-btn hud-btn-danger">Stop Game</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Multi-Touch Mobile Control Overlay -->
+    <div id="touch-overlay" class="touch-overlay" data-editing="false">
+      <!-- Right-Side Camera Look Touch Zone -->
+      <div id="touch-camera-zone" class="touch-camera-zone" aria-label="Touch Camera Look Area">
+        <span class="camera-zone-hint">CAMERA LOOK</span>
+      </div>
+
+      <!-- Virtual Left Analog Joystick (Movement) -->
+      <div
+        id="touch-joystick"
+        class="touch-draggable touch-joystick-base"
+        data-control-id="joystick"
+        style="left: 11%; top: 68%;"
+      >
+        <div id="touch-joystick-stick" class="touch-joystick-stick"></div>
+        <span class="control-sublabel">MOVE</span>
+      </div>
+
+      <!-- Primary Combat & Traversal Action Buttons -->
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn btn-combat-attack"
+        data-control-id="attack"
+        data-sekiro-action="attack"
+        style="left: 86%; top: 58%;"
+      >
+        <span class="btn-primary-label">ATTACK</span>
+        <span class="btn-sub-binding">RB / LMB</span>
+      </button>
+
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn btn-combat-deflect"
+        data-control-id="deflect"
+        data-sekiro-action="deflect"
+        style="left: 75%; top: 46%;"
+      >
+        <span class="btn-primary-label">DEFLECT</span>
+        <span class="btn-sub-binding">LB / RMB</span>
+      </button>
+
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn btn-traversal-jump"
+        data-control-id="jump"
+        data-sekiro-action="jump"
+        style="left: 76%; top: 79%;"
+      >
+        <span class="btn-primary-label">JUMP</span>
+        <span class="btn-sub-binding">A / SPACE</span>
+      </button>
+
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn btn-traversal-dodge"
+        data-control-id="dodge"
+        data-sekiro-action="dodge"
+        style="left: 88%; top: 75%;"
+      >
+        <span class="btn-primary-label">DODGE</span>
+        <span class="btn-sub-binding">B / SPRINT</span>
+      </button>
+
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn btn-utility-interact"
+        data-control-id="interact"
+        data-sekiro-action="interact"
+        style="left: 66%; top: 65%;"
+      >
+        <span class="btn-primary-label">INTERACT</span>
+        <span class="btn-sub-binding">X / LOOT</span>
+      </button>
+
+      <button
+        type="button"
+        id="touch-btn-crouch"
+        class="touch-draggable touch-action-btn btn-utility-crouch"
+        data-control-id="crouch"
+        data-sekiro-action="crouch"
+        style="left: 24%; top: 82%;"
+      >
+        <span class="btn-primary-label">CROUCH</span>
+        <span class="btn-sub-binding">L3 / STEALTH</span>
+      </button>
+
+      <!-- Secondary Combat Controls (Prosthetic, Grapple, Lock-On, Gourd) -->
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn touch-btn-compact"
+        data-control-id="prosthetic"
+        data-sekiro-action="prosthetic"
+        style="left: 87%; top: 38%;"
+      >
+        <span class="btn-primary-label">PROSTHETIC</span>
+        <span class="btn-sub-binding">RT</span>
+      </button>
+
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn touch-btn-compact"
+        data-control-id="grapple"
+        data-sekiro-action="grapple"
+        style="left: 64%; top: 44%;"
+      >
+        <span class="btn-primary-label">GRAPPLE</span>
+        <span class="btn-sub-binding">LT</span>
+      </button>
+
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn touch-btn-compact"
+        data-control-id="lockOn"
+        data-sekiro-action="lockOn"
+        style="left: 56%; top: 78%;"
+      >
+        <span class="btn-primary-label">LOCK-ON</span>
+        <span class="btn-sub-binding">R3</span>
+      </button>
+
+      <button
+        type="button"
+        class="touch-draggable touch-action-btn touch-btn-compact"
+        data-control-id="useItem"
+        data-sekiro-action="useItem"
+        style="left: 11%; top: 43%;"
+      >
+        <span class="btn-primary-label">HEAL / ITEM</span>
+        <span class="btn-sub-binding">Y / R</span>
+      </button>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
